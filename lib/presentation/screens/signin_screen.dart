@@ -313,9 +313,15 @@ class _SignInScreenState extends State<SignInScreen>
 
                   if (!mounted) return;
                   if (!context.mounted) return;
-                  appStore.setSignedIn(true);
-                  if (!context.mounted) return;
-                  Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                  try {
+                    await ApiService().verifySession();
+                    if (!mounted) return;
+                    appStore.setSignedIn(true);
+                    Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                  } on AppFailure catch (failure) {
+                    if (!mounted) return;
+                    setState(() => _errorMessage = failure.message);
+                  }
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kTextPrimary,

@@ -23,7 +23,8 @@ class _StubHttpClient extends http.BaseClient {
   final Future<http.StreamedResponse> Function() responder;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async => responder();
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      responder();
 }
 
 class _FakeConnectivity extends ConnectivityService {
@@ -39,7 +40,8 @@ ApiService _api({
   ConnectivityService? connectivity,
   Future<http.StreamedResponse> Function() responder = _signInResponse,
 }) =>
-    ApiService.withClient(_StubHttpClient(responder), connectivity: connectivity);
+    ApiService.withClient(_StubHttpClient(responder),
+        connectivity: connectivity);
 
 Future<http.StreamedResponse> _signInResponse() async => http.StreamedResponse(
       Stream<Uint8List>.value(
@@ -78,7 +80,9 @@ void main() {
     testWidgets('the sign in button signs the customer in', (tester) async {
       useTallScreen(tester);
       await tester.pumpWidget(
-        testApp(home: SignInScreen(apiService: _api(connectivity: _FakeConnectivity(true)))),
+        testApp(
+            home: SignInScreen(
+                apiService: _api(connectivity: _FakeConnectivity(true)))),
       );
       await settle(tester);
 
@@ -143,7 +147,8 @@ void main() {
       expect(appStore.phone, '08012345678');
     });
 
-    testWidgets('the sign in button shows the offline message when there is no '
+    testWidgets(
+        'the sign in button shows the offline message when there is no '
         'connection', (tester) async {
       final api = ApiService.withClient(
         _StubHttpClient(() => _signInResponse()),
@@ -227,7 +232,9 @@ void main() {
         (tester) async {
       useTallScreen(tester);
       await tester.pumpWidget(
-        testApp(home: SignUpScreen(apiService: _api(connectivity: _FakeConnectivity(true)))),
+        testApp(
+            home: SignUpScreen(
+                apiService: _api(connectivity: _FakeConnectivity(true)))),
       );
       await settle(tester);
 

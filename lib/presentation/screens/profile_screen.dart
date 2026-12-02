@@ -149,9 +149,9 @@ class ProfileScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.all(kPagePadding),
                 child: OutlinedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     appStore.setSignedIn(false);
-                    AuthService.clearAuth();
+                    await AuthService.clearAuth();
                     Navigator.of(context).pushNamedAndRemoveUntil(
                         AppRoutes.signIn, (route) => false);
                   },
