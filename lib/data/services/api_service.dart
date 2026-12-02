@@ -155,7 +155,7 @@ class ApiService {
       () => _client.post(
         Uri.parse('${AppConfig.apiUrl}/auth/signin'),
         headers: headers,
-        body: jsonEncode({'phone': phone, 'password': password}),
+        body: jsonEncode({'identifier': phone, 'password': password}),
       ),
     );
 
@@ -190,7 +190,7 @@ class ApiService {
         body: jsonEncode({
           'fullName': fullName,
           'phone': phone,
-          'email': email,
+          if (email.isNotEmpty) 'email': email,
           'password': password,
         }),
       ),

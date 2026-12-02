@@ -1,5 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/core/utils/phone_validator.dart';
 import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
@@ -72,10 +73,26 @@ class _SignInScreenState extends State<SignInScreen>
     });
     try {
       final apiService = _apiService;
-      final phone =
-          identifier.contains('@') ? identifier.split('@')[0] : identifier;
-      final result = await apiService.signIn(phone, password);
-      appStore.setPhone(result['user']?['phone'] ?? identifier);
+      final isEmail = identifier.contains('@');
+      if (!isEmail && !isValidNigerianPhone(identifier)) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage =
+              'Enter a valid Nigerian phone number or email address.';
+        });
+        return;
+      }
+      final result = await apiService.signIn(identifier, password);
+      final user = result['user'];
+      final userMap =
+          user is Map ? Map<String, dynamic>.from(user) : <String, dynamic>{};
+      appStore.setPhone(userMap['phone']?.toString() ?? identifier);
+      appStore.setKycVerified(userMap['kycVerified'] == true);
+      appStore.setFingerprintEnabled(userMap['fingerprintEnabled'] == true);
+      appStore.setBalanceHidden(userMap['balanceHidden'] == true);
+      appRepository.syncBackendWalletAndTransaction(
+        newBalance: (userMap['balance'] as num?)?.toInt(),
+      );
       appStore.setSignedIn(true);
       if (mounted) {
         Navigator.of(context).pushReplacementNamed(AppRoutes.home);

@@ -27,6 +27,7 @@ class SignUpScreen extends StatefulWidget {
 class _SignUpScreenState extends State<SignUpScreen>
     with AppStateListener<SignUpScreen> {
   final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
@@ -42,6 +43,7 @@ class _SignUpScreenState extends State<SignUpScreen>
   @override
   void dispose() {
     _nameController.dispose();
+    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -49,7 +51,8 @@ class _SignUpScreenState extends State<SignUpScreen>
 
   Future<void> _handleCreateAccount() async {
     final name = _nameController.text.trim();
-    final identifier = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
 
     if (name.isEmpty) {
@@ -59,9 +62,21 @@ class _SignUpScreenState extends State<SignUpScreen>
       return;
     }
 
-    if (identifier.isEmpty) {
+    if (phone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter your email or phone number')),
+        const SnackBar(content: Text('Enter your phone number')),
+      );
+      return;
+    }
+    if (!isValidNigerianPhone(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid Nigerian phone number')),
+      );
+      return;
+    }
+    if (email.isNotEmpty && !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid email address')),
       );
       return;
     }
@@ -74,26 +89,28 @@ class _SignUpScreenState extends State<SignUpScreen>
       return;
     }
 
-    final phone = identifier.contains('@') && !isValidNigerianPhone(identifier)
-        ? ''
-        : (isValidNigerianPhone(identifier) ? identifier : identifier);
-    final email = identifier.contains('@') ? identifier : '';
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
     try {
       final apiService = _apiService;
-      await apiService.signUp(
+      final result = await apiService.signUp(
         name,
-        isValidNigerianPhone(identifier) ? identifier : phone,
-        email,
+        phone,
+        email.isEmpty ? '' : email,
         password,
       );
-      if (isValidNigerianPhone(identifier)) {
-        appStore.setPhone(identifier);
-      }
+      appStore.setPhone(phone);
+      final user = result['user'];
+      final userMap =
+          user is Map ? Map<String, dynamic>.from(user) : <String, dynamic>{};
+      appStore.setKycVerified(userMap['kycVerified'] == true);
+      appStore.setFingerprintEnabled(userMap['fingerprintEnabled'] == true);
+      appStore.setBalanceHidden(userMap['balanceHidden'] == true);
+      appRepository.syncBackendWalletAndTransaction(
+        newBalance: (userMap['balance'] as num?)?.toInt(),
+      );
       appStore.setSignedIn(true);
       if (mounted) {
         Navigator.of(context).pushReplacementNamed(AppRoutes.home);
@@ -148,9 +165,15 @@ class _SignUpScreenState extends State<SignUpScreen>
                 hint: 'Enter your full name',
               ),
               AppInput(
+                controller: _phoneController,
+                label: 'Phone Number',
+                hint: 'Enter your phone number',
+                keyboardType: TextInputType.phone,
+              ),
+              AppInput(
                 controller: _emailController,
-                label: 'Email or Phone Number',
-                hint: 'Enter your email or phone number',
+                label: 'Email (optional)',
+                hint: 'Enter your email address',
                 keyboardType: TextInputType.emailAddress,
               ),
               AppInput(
