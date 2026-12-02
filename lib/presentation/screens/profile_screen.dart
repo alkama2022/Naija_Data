@@ -59,7 +59,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : _fullName.trim().split(RegExp(r'\s+')).take(2).map((part) {
             return part.isEmpty ? '' : part.substring(0, 1).toUpperCase();
           }).join();
-    final displayName = _fullName.trim().isEmpty ? (_phone.isEmpty ? 'DataNaija Customer' : _phone) : _fullName;
+    final displayName = _fullName.trim().isEmpty
+        ? (_phone.isEmpty ? 'DataNaija Customer' : _phone)
+        : _fullName;
     final displayEmail = _email.isEmpty ? _phone : _email;
     return Scaffold(
       backgroundColor: kBackground,
@@ -176,7 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Navigator.of(context).pushNamed(AppRoutes.help);
                     }),
                     const Divider(height: 1),
-                    _menuRow('About DataNaija', 'DataNaija v1.0 (demo)', () {
+                    _menuRow('About DataNaija', 'DataNaija v1.0', () {
                       showAboutDialog(
                         context: context,
                         applicationName: 'DataNaija',
@@ -185,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: const [
                           Text(
                             'Nigerian VTU mobile app frontend (design reference implementation). '
-                            'All data is locally simulated for demonstration purposes.',
+                            'Nigerian VTU digital payment application.',
                           ),
                         ],
                       );

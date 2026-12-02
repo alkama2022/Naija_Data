@@ -6,6 +6,7 @@ import 'package:data_naija_app/core/utils/connectivity_service.dart';
 import 'package:data_naija_app/presentation/widgets/app_bootstrap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeConnectivity extends ConnectivityService {
@@ -21,6 +22,7 @@ void main() {
   setUp(() async {
     ConnectivityService.resetForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     await AuthService.clearAuth();
   });
 

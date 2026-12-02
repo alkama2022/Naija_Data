@@ -11,6 +11,7 @@ import 'package:data_naija_app/presentation/screens/signup_screen.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,6 +60,7 @@ void main() {
     // The sign in flow persists the session through SharedPreferences, which
     // the widget tests replace with in-memory values.
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
   });
 
   group('sign in', () {
