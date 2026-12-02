@@ -131,8 +131,7 @@ void main() {
     for (final size in const [Size(320, 568), Size(390, 844)]) {
       group('at $size with text scale $scale', () {
         for (final entry in _screens.entries) {
-          testWidgets('${entry.key} lays out without overflow',
-              (tester) async {
+          testWidgets('${entry.key} lays out without overflow', (tester) async {
             tester.view.physicalSize = size;
             tester.view.devicePixelRatio = 1.0;
             addTearDown(tester.view.resetPhysicalSize);

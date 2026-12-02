@@ -79,8 +79,9 @@ Future<http.StreamedResponse> _transactions(Uri uri) async {
     if (query.isNotEmpty) {
       list = list
           .where(
-            (t) =>
-                '${t['title']} ${t['subtitle']} ${t['ref']}'.toLowerCase().contains(
+            (t) => '${t['title']} ${t['subtitle']} ${t['ref']}'
+                .toLowerCase()
+                .contains(
                   query,
                 ),
           )
@@ -210,14 +211,16 @@ void main() {
       api = ApiService.withClient(
         _StubHttpClient((uri) async {
           if (failing) {
-            return _json(<String, dynamic>{'error': 'Internal server error'}, 500);
+            return _json(
+                <String, dynamic>{'error': 'Internal server error'}, 500);
           }
           return _transactions(uri);
         }),
         connectivity: _FakeConnectivity(true),
       );
 
-      await tester.pumpWidget(testApp(home: TransactionsScreen(apiService: api)));
+      await tester
+          .pumpWidget(testApp(home: TransactionsScreen(apiService: api)));
       await settle(tester);
 
       expect(find.text('Internal server error'), findsOneWidget);

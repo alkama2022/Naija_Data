@@ -41,7 +41,7 @@ class ApiService {
   final ConnectivityService _connectivity;
 
   /// A slow request must never leave the customer staring at a spinner.
-  static const Duration requestTimeout = Duration(seconds: 15);
+  static const Duration requestTimeout = Duration(seconds: 45);
 
   Future<Map<String, String>> _getHeaders({bool includeAuth = true}) async {
     final headers = <String, String>{
@@ -240,6 +240,28 @@ class ApiService {
       await AuthService.clearAuth();
     }
     throw failure;
+  }
+
+  Future<Map<String, dynamic>> getCurrentUser() {
+    return _getObject(
+      Uri.parse('${AppConfig.apiUrl}/auth/me'),
+      failureMessage: 'Failed to load your account profile',
+    );
+  }
+
+  Future<void> logout() async {
+    final headers = await _getHeaders();
+    try {
+      await _send(
+        () => _client.post(
+          Uri.parse('${AppConfig.apiUrl}/auth/logout'),
+          headers: headers,
+          body: '{}',
+        ),
+      );
+    } finally {
+      await AuthService.clearAuth();
+    }
   }
 
   Future<Map<String, dynamic>> getWalletBalance() {

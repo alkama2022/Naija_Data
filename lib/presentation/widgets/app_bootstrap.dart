@@ -96,6 +96,27 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (token != null && token.isNotEmpty) {
         try {
           await ApiService().verifySession();
+          try {
+            final profile = await ApiService().getCurrentUser();
+            final user = profile['user'];
+            if (user is Map) {
+              final userMap = Map<String, dynamic>.from(user);
+              appStore.setKycVerified(userMap['kycVerified'] == true);
+              appStore.setFingerprintEnabled(
+                userMap['fingerprintEnabled'] == true,
+              );
+              appStore.setBalanceHidden(userMap['balanceHidden'] == true);
+              appRepository.syncBackendWalletAndTransaction(
+                newBalance: (userMap['balance'] as num?)?.toInt(),
+              );
+              await AuthService.saveUser(userMap);
+              appStore.setSignedIn(true);
+            }
+          } catch (_) {
+            // Profile loading is additive. A deployment that predates /auth/me
+            // can still validate the session and continue.
+            appStore.setSignedIn(true);
+          }
         } on AppFailure catch (failure) {
           if (failure.isUnauthorized) {
             await AuthService.clearAuth();

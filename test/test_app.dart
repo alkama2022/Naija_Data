@@ -104,7 +104,8 @@ Future<http.StreamedResponse> _testTransactions(Uri uri) async {
   }
 
   return http.StreamedResponse(
-    Stream<Uint8List>.value(Uint8List.fromList(utf8.encode(jsonEncode(<String, dynamic>{})))),
+    Stream<Uint8List>.value(
+        Uint8List.fromList(utf8.encode(jsonEncode(<String, dynamic>{})))),
     404,
     headers: <String, String>{'content-type': 'application/json'},
   );
@@ -167,7 +168,8 @@ Widget testApp({Widget? home}) {
           AppRoutes.success: (_) => const SuccessScreen(),
           AppRoutes.wallet: (_) => WalletScreen(apiService: testApi),
           AppRoutes.fundWallet: (_) => const FundWalletScreen(),
-          AppRoutes.transactions: (_) => TransactionsScreen(apiService: testApi),
+          AppRoutes.transactions: (_) =>
+              TransactionsScreen(apiService: testApi),
           AppRoutes.transactionDetail: (_) => const TransactionDetailScreen(),
           AppRoutes.notifications: (_) => const NotificationsScreen(),
           AppRoutes.profile: (_) => const ProfileScreen(),

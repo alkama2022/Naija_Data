@@ -68,8 +68,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('Welcome Back'), findsOneWidget);
-      expect(find.text('Email (optional)'), findsOneWidget);
-      expect(find.text('Phone Number'), findsOneWidget);
+      expect(find.text('Email or Phone Number'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Remember me'), findsOneWidget);
       expect(find.text('Forgot Password?'), findsOneWidget);
@@ -223,7 +222,8 @@ void main() {
 
       expect(find.text('Create Account'), findsWidgets);
       expect(find.text('Full Name'), findsOneWidget);
-      expect(find.text('Email or Phone Number'), findsOneWidget);
+      expect(find.text('Phone Number'), findsOneWidget);
+      expect(find.text('Email (optional)'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Already have an account?'), findsOneWidget);
     });

@@ -313,11 +313,12 @@ class _SignInScreenState extends State<SignInScreen>
 
                   if (!mounted) return;
                   if (!context.mounted) return;
+                  final navigator = Navigator.of(context);
                   try {
                     await ApiService().verifySession();
                     if (!mounted) return;
                     appStore.setSignedIn(true);
-                    Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                    navigator.pushReplacementNamed(AppRoutes.home);
                   } on AppFailure catch (failure) {
                     if (!mounted) return;
                     setState(() => _errorMessage = failure.message);

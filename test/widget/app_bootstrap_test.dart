@@ -52,7 +52,8 @@ void main() {
       expect(find.text('Buy Data, Airtime and More'), findsOneWidget);
     });
 
-    testWidgets('shows the offline message with a retry when there is no '
+    testWidgets(
+        'shows the offline message with a retry when there is no '
         'connection', (WidgetTester tester) async {
       final connectivity = _FakeConnectivity(false);
 
@@ -124,8 +125,7 @@ void main() {
       expect(find.text('Buy Data, Airtime and More'), findsOneWidget);
     });
 
-    testWidgets(
-        'shows a retry view when the backend cannot be reached',
+    testWidgets('shows a retry view when the backend cannot be reached',
         (WidgetTester tester) async {
       final connectivity = _FakeConnectivity(true);
       ConnectivityService.resetForTesting(instance: connectivity);

@@ -1,6 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/auth_service.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_logo.dart';
@@ -8,11 +8,59 @@ import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 
 /// Profile screen — user info, menu rows, sign out.
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _fullName = '';
+  String _email = '';
+  String _phone = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final saved = await AuthService.getUser();
+    if (saved != null && mounted) {
+      setState(() {
+        _fullName = saved['fullName']?.toString() ?? '';
+        _email = saved['email']?.toString() ?? '';
+        _phone = saved['phone']?.toString() ?? '';
+      });
+    }
+    try {
+      final profile = await ApiService().getCurrentUser();
+      final user = profile['user'];
+      if (user is Map && mounted) {
+        final userMap = Map<String, dynamic>.from(user);
+        await AuthService.saveUser(userMap);
+        setState(() {
+          _fullName = userMap['fullName']?.toString() ?? '';
+          _email = userMap['email']?.toString() ?? '';
+          _phone = userMap['phone']?.toString() ?? '';
+        });
+      }
+    } catch (_) {
+      // The saved profile remains available when the backend is unavailable.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final initials = _fullName.trim().isEmpty
+        ? (_phone.isNotEmpty ? _phone.substring(0, 1).toUpperCase() : 'DN')
+        : _fullName.trim().split(RegExp(r'\s+')).take(2).map((part) {
+            return part.isEmpty ? '' : part.substring(0, 1).toUpperCase();
+          }).join();
+    final displayName = _fullName.trim().isEmpty ? (_phone.isEmpty ? 'DataNaija Customer' : _phone) : _fullName;
+    final displayEmail = _email.isEmpty ? _phone : _email;
     return Scaffold(
       backgroundColor: kBackground,
       body: SafeArea(
@@ -57,10 +105,10 @@ class ProfileScreen extends StatelessWidget {
                         color: const Color(0xFF0A7A4C),
                         shape: BoxShape.circle,
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Text(
-                          'CO',
-                          style: TextStyle(
+                          initials,
+                          style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
@@ -72,9 +120,9 @@ class ProfileScreen extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Chinedu Okafor',
-                          style: TextStyle(
+                        Text(
+                          displayName,
+                          style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
                             color: kTextPrimary,
@@ -82,7 +130,7 @@ class ProfileScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          MockData.defaultUser.email,
+                          displayEmail,
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
@@ -151,8 +199,14 @@ class ProfileScreen extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: () async {
                     appStore.setSignedIn(false);
-                    await AuthService.clearAuth();
-                    Navigator.of(context).pushNamedAndRemoveUntil(
+                    final navigator = Navigator.of(context);
+                    try {
+                      await ApiService().logout();
+                    } catch (_) {
+                      await AuthService.clearAuth();
+                    }
+                    if (!context.mounted) return;
+                    navigator.pushNamedAndRemoveUntil(
                         AppRoutes.signIn, (route) => false);
                   },
                   style: OutlinedButton.styleFrom(
