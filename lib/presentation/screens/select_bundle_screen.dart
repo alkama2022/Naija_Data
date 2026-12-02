@@ -1,7 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
 import 'package:data_naija_app/data/mock/mock_data.dart';
-import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_link_button.dart';
@@ -19,33 +18,6 @@ class SelectBundleScreen extends StatefulWidget {
 
 class _SelectBundleScreenState extends State<SelectBundleScreen>
     with AppStateListener<SelectBundleScreen> {
-  @override
-  void initState() {
-    super.initState();
-    _loadPlanId();
-  }
-
-  Future<void> _loadPlanId() async {
-    try {
-      final plans = await ApiService().getDataPlans(
-        appStore.selectedNetwork,
-        appStore.dataType,
-      );
-      if (!mounted) return;
-      for (final row in plans) {
-        final plan = Map<String, dynamic>.from(row as Map);
-        if (plan['gb'] == appStore.selectedGb &&
-            plan['days'] == appStore.selectedDays &&
-            (plan['price'] as num?)?.toInt() == appStore.selectedPrice) {
-          appStore.setSelectedPlanId(plan['id']?.toString());
-          return;
-        }
-      }
-    } catch (_) {
-      // The backend plan lookup is retried by the purchase request if needed.
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final net = MockData.networks.firstWhere(
@@ -152,7 +124,6 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
                             plan.price,
                           );
                         }
-                        _loadPlanId();
                       },
                       child: Container(
                         height: 44,
@@ -219,7 +190,6 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
                       child: ElevatedButton(
                         onPressed: () {
                           appStore.selectPlan(plan.gb, plan.days, plan.price);
-                          _loadPlanId();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: isSelected

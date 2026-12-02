@@ -9,7 +9,9 @@ import 'dart:math';
 
 /// Processing screen — spinner while purchase is being processed.
 class ProcessingScreen extends StatefulWidget {
-  const ProcessingScreen({super.key});
+  const ProcessingScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
 
   @override
   State<ProcessingScreen> createState() => _ProcessingScreenState();
@@ -38,7 +40,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     if (_started) return;
     _started = true;
     try {
-      final data = await ApiService().purchaseDataBundle(
+      final data = await (widget.apiService ?? ApiService()).purchaseDataBundle(
         network: appStore.selectedNetwork,
         type: '${appStore.selectedGb} - ${appStore.selectedDays}',
         dataType: appStore.dataType,

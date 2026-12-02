@@ -6,14 +6,33 @@
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/screens/review_purchase_screen.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
+import 'package:data_naija_app/core/utils/connectivity_service.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../helpers.dart';
 import '../test_app.dart';
 
 void main() {
-  setUp(resetAppState);
+  setUp(() {
+    resetAppState();
+    ConnectivityService.resetForTesting(
+      instance: ConnectivityService(probe: () async => true),
+    );
+    ApiService.resetForTesting();
+    ApiService.setInstanceForTesting(
+      ApiService.withClient(
+        MockClient((request) async => http.Response(
+              '{"success":true,"pending":false,"newBalance":4700,"transaction":{"id":"test-tx","title":"Data Purchase","subtitle":"MTN 1GB - 30 Days","amount":-300,"status":"Successful","phone":"08012345678","ref":"DN-TEST","typeKey":"d"}}',
+              200,
+            )),
+        connectivity: ConnectivityService(probe: () async => true),
+      ),
+    );
+  });
 
   /// Opens [route] using a real navigator so pushReplacementNamed works.
   ///
@@ -70,6 +89,15 @@ void main() {
         (tester) async {
       appStore.setPhone('08012345678');
       appRepository.setBalance(0);
+      ApiService.setInstanceForTesting(
+        ApiService.withClient(
+          MockClient((request) async => http.Response(
+                '{"error":"Not enough balance. Fund your wallet."}',
+                400,
+              )),
+          connectivity: ConnectivityService(probe: () async => true),
+        ),
+      );
 
       await startAt(tester, AppRoutes.processing, settleAfter: false);
       await tester.pump(const Duration(milliseconds: 1700));
