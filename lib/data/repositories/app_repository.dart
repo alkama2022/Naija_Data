@@ -42,6 +42,26 @@ class AppRepository extends ChangeNotifier {
       List.unmodifiable(_notifications);
   List<ReferralFriend> get friends => MockData.friends;
 
+  /// Reconciles authoritative backend purchase data into local UI state.
+  /// This never decides whether a provider-delivered purchase succeeded.
+  void syncBackendWalletAndTransaction({
+    int? newBalance,
+    TransactionModel? transaction,
+  }) {
+    if (newBalance != null) _balance = newBalance;
+    if (transaction != null) {
+      final index =
+          _transactions.indexWhere((item) => item.ref == transaction.ref);
+      if (index >= 0) {
+        _transactions[index] = transaction;
+      } else {
+        _transactions.insert(0, transaction);
+      }
+      _lastTransaction = transaction;
+    }
+    _commit();
+  }
+
   // ── Persistence ─────────────────────────────────────────────────────
 
   /// Loads the wallet from local storage. Safe to call more than once.
@@ -228,7 +248,8 @@ class AppRepository extends ChangeNotifier {
   }
 
   /// Simulates wallet funding. Adds to balance and prepends a transaction.
-  TransactionModel fundWallet(int amount, String method) {    final transaction = _record(
+  TransactionModel fundWallet(int amount, String method) {
+    final transaction = _record(
       title: 'Wallet Funding',
       subtitle: method,
       date: 'Today · Just now',

@@ -149,6 +149,7 @@ class AppStore extends ChangeNotifier {
     _selectedGb = '1GB';
     _selectedDays = '30 Days';
     _selectedPrice = 300;
+    _selectedPlanId = null;
     _fundAmount = '1000';
     _paymentMethod = 'Card Payment';
     _obscurePassword = true;
@@ -193,6 +194,9 @@ class AppStore extends ChangeNotifier {
   int _selectedPrice = 300;
   int get selectedPrice => _selectedPrice;
 
+  String? _selectedPlanId;
+  String? get selectedPlanId => _selectedPlanId;
+
   void selectPlan(String gb, String days, int price) {
     if (_selectedGb == gb && _selectedDays == days && _selectedPrice == price) {
       return;
@@ -200,6 +204,13 @@ class AppStore extends ChangeNotifier {
     _selectedGb = gb;
     _selectedDays = days;
     _selectedPrice = price;
+    _selectedPlanId = null;
+    notifyListeners();
+  }
+
+  void setSelectedPlanId(String? planId) {
+    if (_selectedPlanId == planId) return;
+    _selectedPlanId = planId;
     notifyListeners();
   }
 

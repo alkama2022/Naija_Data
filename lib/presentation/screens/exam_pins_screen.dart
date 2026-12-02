@@ -59,7 +59,8 @@ class _ExamPinsScreenState extends State<ExamPinsScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -110,7 +111,8 @@ class _ExamPinsScreenState extends State<ExamPinsScreen>
                                     fontWeight: FontWeight.w700,
                                     color: kAccent),
                               ),
-                              onTap: () => setState(() => _selectedType = e.key),
+                              onTap: () =>
+                                  setState(() => _selectedType = e.key),
                               leading: Icon(
                                 selected
                                     ? Icons.radio_button_checked

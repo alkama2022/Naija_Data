@@ -14,6 +14,7 @@ class TransactionModel {
   final String status; // 'Successful' | 'Pending' | 'Failed'
   final String phone;
   final String ref;
+
   /// 'd' = data, 'a' = airtime, 'w' = wallet, 'c' = cable,
   /// 'e' = electricity, 's' = bulk SMS, 'p' = edu pin,
   /// 'r' = recharge pin, 'x' = Swarp (airtime to wallet).
@@ -124,8 +125,8 @@ class TransactionModel {
 
   /// Human readable transaction date/time.
   String get formattedDate {
-    final dateTime = createdAt ??
-        (date.isNotEmpty ? DateTime.tryParse(date) : null);
+    final dateTime =
+        createdAt ?? (date.isNotEmpty ? DateTime.tryParse(date) : null);
     if (dateTime == null) return date;
     return DateFormat('d MMM yyyy, h:mm a').format(dateTime);
   }

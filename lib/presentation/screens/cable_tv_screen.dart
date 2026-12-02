@@ -90,7 +90,8 @@ class _CableTvScreenState extends State<CableTvScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -138,7 +139,9 @@ class _CableTvScreenState extends State<CableTvScreen>
                                 horizontal: 14, vertical: 10),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
+                                  ? Theme.of(context)
+                                      .primaryColor
+                                      .withValues(alpha: 0.1)
                                   : kSurface,
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
@@ -199,7 +202,8 @@ class _CableTvScreenState extends State<CableTvScreen>
                                     fontWeight: FontWeight.w700,
                                     color: kAccent),
                               ),
-                              onTap: () => setState(() => _selectedBouquet = e.key),
+                              onTap: () =>
+                                  setState(() => _selectedBouquet = e.key),
                               leading: Icon(
                                 selected
                                     ? Icons.radio_button_checked

@@ -51,7 +51,6 @@ class AppButton extends StatelessWidget {
 
     // Avoid forcing infinite width inside Row (e.g. code-copy buttons).
 
-
     // Use LayoutBuilder to detect bounded constraints (full width in Column,
     // intrinsic in Row).
     return LayoutBuilder(

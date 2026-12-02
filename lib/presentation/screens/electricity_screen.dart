@@ -82,7 +82,8 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -121,7 +122,8 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                         ),
                       ),
                       items: _discos
-                          .map((d) => DropdownMenuItem(value: d, child: Text(d)))
+                          .map(
+                              (d) => DropdownMenuItem(value: d, child: Text(d)))
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setState(() => _selectedDisco = v);
@@ -142,14 +144,18 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                         final selected = t == _meterType;
                         return Expanded(
                           child: Padding(
-                            padding: EdgeInsets.only(right: t == 'Prepaid' ? 8 : 0),
+                            padding:
+                                EdgeInsets.only(right: t == 'Prepaid' ? 8 : 0),
                             child: GestureDetector(
                               onTap: () => setState(() => _meterType = t),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
+                                      ? Theme.of(context)
+                                          .primaryColor
+                                          .withValues(alpha: 0.1)
                                       : kSurface,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
@@ -201,7 +207,9 @@ class _ElectricityScreenState extends State<ElectricityScreen>
                           const Text('Amount to Pay',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           Text(
-                            formatNaira(int.tryParse(_amountController.text.trim()) ?? 0),
+                            formatNaira(
+                                int.tryParse(_amountController.text.trim()) ??
+                                    0),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 color: kAccent,

@@ -86,9 +86,8 @@ class _ServicePurchaseScreenState extends State<ServicePurchaseScreen>
       .where((value) => value.isNotEmpty)
       .toList();
 
-  bool get _decoderValid => _numberController.text
-          .replaceAll(RegExp(r'[^0-9A-Za-z]'), '')
-          .length >=
+  bool get _decoderValid =>
+      _numberController.text.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').length >=
       8;
 
   bool get _meterValid =>
@@ -230,8 +229,7 @@ class _ServicePurchaseScreenState extends State<ServicePurchaseScreen>
   Widget _providerSection() {
     if (!widget.kind.usesProvider) return const SizedBox.shrink();
 
-    final providers =
-        ServiceCatalog.providers[widget.kind] ?? const <String>[];
+    final providers = ServiceCatalog.providers[widget.kind] ?? const <String>[];
     final isNetwork = widget.kind == ServiceKind.airtime ||
         widget.kind == ServiceKind.rechargePin ||
         widget.kind == ServiceKind.swarp;
@@ -296,9 +294,7 @@ class _ServicePurchaseScreenState extends State<ServicePurchaseScreen>
               : kBackground,
           border: Border.all(
             width: 1.5,
-            color: selected
-                ? Theme.of(context).primaryColor
-                : kBorderMedium,
+            color: selected ? Theme.of(context).primaryColor : kBorderMedium,
           ),
           borderRadius: BorderRadius.circular(999),
         ),
@@ -460,9 +456,7 @@ class _ServicePurchaseScreenState extends State<ServicePurchaseScreen>
               : kBackground,
           border: Border.all(
             width: 1.5,
-            color: selected
-                ? Theme.of(context).primaryColor
-                : kBorderMedium,
+            color: selected ? Theme.of(context).primaryColor : kBorderMedium,
           ),
           borderRadius: BorderRadius.circular(999),
         ),

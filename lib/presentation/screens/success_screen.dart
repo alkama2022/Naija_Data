@@ -19,9 +19,8 @@ class SuccessScreen extends StatelessWidget {
     // services pass their transaction in so the receipt is always about the
     // purchase that just completed.
     final argument = ModalRoute.of(context)?.settings.arguments;
-    final transaction = argument is TransactionModel
-        ? argument
-        : appRepository.lastTransaction;
+    final transaction =
+        argument is TransactionModel ? argument : appRepository.lastTransaction;
 
     final isData = transaction == null || transaction.typeKey == 'd';
     final isSwap = transaction?.typeKey == 'x';

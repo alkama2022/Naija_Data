@@ -39,7 +39,8 @@ class _RechargePinScreenState extends State<RechargePinScreen>
     if (!_canProceed) return;
     final tx = appRepository.purchaseData(
       network: appStore.selectedNetwork,
-      type: 'Recharge Pin (${_quantityController.text} x ₦${_amountController.text})',
+      type:
+          'Recharge Pin (${_quantityController.text} x ₦${_amountController.text})',
       price: _total,
       phone: appStore.phone.isNotEmpty ? appStore.phone : 'N/A',
     );
@@ -77,7 +78,8 @@ class _RechargePinScreenState extends State<RechargePinScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -115,7 +117,8 @@ class _RechargePinScreenState extends State<RechargePinScreen>
                         itemCount: MockData.networks.length,
                         itemBuilder: (context, i) {
                           final net = MockData.networks[i];
-                          final isSelected = net.name == appStore.selectedNetwork;
+                          final isSelected =
+                              net.name == appStore.selectedNetwork;
                           return Padding(
                             padding: const EdgeInsets.only(right: 10),
                             child: NetworkChip(

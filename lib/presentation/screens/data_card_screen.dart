@@ -80,7 +80,8 @@ class _DataCardScreenState extends State<DataCardScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -118,7 +119,8 @@ class _DataCardScreenState extends State<DataCardScreen>
                         itemCount: MockData.networks.length,
                         itemBuilder: (context, i) {
                           final net = MockData.networks[i];
-                          final isSelected = net.name == appStore.selectedNetwork;
+                          final isSelected =
+                              net.name == appStore.selectedNetwork;
                           return Padding(
                             padding: const EdgeInsets.only(right: 10),
                             child: NetworkChip(
@@ -157,7 +159,9 @@ class _DataCardScreenState extends State<DataCardScreen>
                                 horizontal: 14, vertical: 10),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
+                                  ? Theme.of(context)
+                                      .primaryColor
+                                      .withValues(alpha: 0.1)
                                   : kSurface,
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(

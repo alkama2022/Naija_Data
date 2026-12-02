@@ -66,9 +66,8 @@ class _WalletScreenState extends State<WalletScreen>
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _error = failure.isOffline
-            ? AppFailure.noInternetMessage
-            : failure.message;
+        _error =
+            failure.isOffline ? AppFailure.noInternetMessage : failure.message;
         _isLoading = false;
       });
     } catch (_) {

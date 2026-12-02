@@ -233,16 +233,26 @@ class _ReferralScreenState extends State<ReferralScreen>
       AppButton(
         child: const Text('Refer a friend'),
         onPressed: () async {
-        final message =
-            'Join me on DataNaija! Use my referral code $kReferralCode to earn bonuses. Download the app.';
-        final uri =
-            Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}');
-        try {
-          final launched = await launchUrl(
-            uri,
-            mode: LaunchMode.externalApplication,
-          );
-          if (!launched) {
+          final message =
+              'Join me on DataNaija! Use my referral code $kReferralCode to earn bonuses. Download the app.';
+          final uri =
+              Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}');
+          try {
+            final launched = await launchUrl(
+              uri,
+              mode: LaunchMode.externalApplication,
+            );
+            if (!launched) {
+              if (!mounted) return;
+              await Clipboard.setData(ClipboardData(text: message));
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Invite message copied to clipboard.'),
+                ),
+              );
+            }
+          } catch (_) {
             if (!mounted) return;
             await Clipboard.setData(ClipboardData(text: message));
             if (!mounted) return;
@@ -252,17 +262,7 @@ class _ReferralScreenState extends State<ReferralScreen>
               ),
             );
           }
-        } catch (_) {
-          if (!mounted) return;
-          await Clipboard.setData(ClipboardData(text: message));
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Invite message copied to clipboard.'),
-            ),
-          );
-        }
-      },
+        },
       ),
     ];
   }

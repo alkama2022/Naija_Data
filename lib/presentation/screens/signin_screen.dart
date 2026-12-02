@@ -72,7 +72,8 @@ class _SignInScreenState extends State<SignInScreen>
     });
     try {
       final apiService = _apiService;
-      final phone = identifier.contains('@') ? identifier.split('@')[0] : identifier;
+      final phone =
+          identifier.contains('@') ? identifier.split('@')[0] : identifier;
       final result = await apiService.signIn(phone, password);
       appStore.setPhone(result['user']?['phone'] ?? identifier);
       appStore.setSignedIn(true);

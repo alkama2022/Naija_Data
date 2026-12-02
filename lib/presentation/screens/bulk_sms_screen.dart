@@ -33,7 +33,9 @@ class _BulkSmsScreenState extends State<BulkSmsScreen>
   int get _price => _rates[_units] ?? (_units * 4);
 
   bool get _canProceed =>
-      _units >= 500 && _senderController.text.trim().isNotEmpty && _messageController.text.trim().isNotEmpty;
+      _units >= 500 &&
+      _senderController.text.trim().isNotEmpty &&
+      _messageController.text.trim().isNotEmpty;
 
   void _pay() {
     if (!_canProceed) return;
@@ -78,7 +80,8 @@ class _BulkSmsScreenState extends State<BulkSmsScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -125,7 +128,9 @@ class _BulkSmsScreenState extends State<BulkSmsScreen>
                                 horizontal: 14, vertical: 10),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
+                                  ? Theme.of(context)
+                                      .primaryColor
+                                      .withValues(alpha: 0.1)
                                   : kSurface,
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(

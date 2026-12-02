@@ -79,7 +79,8 @@ class _BettingScreenState extends State<BettingScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -118,7 +119,8 @@ class _BettingScreenState extends State<BettingScreen>
                         ),
                       ),
                       items: _bookmakers
-                          .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                          .map(
+                              (b) => DropdownMenuItem(value: b, child: Text(b)))
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setState(() => _selectedBookmaker = v);
@@ -148,11 +150,13 @@ class _BettingScreenState extends State<BettingScreen>
                           const Text('Amount to Pay',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                           Text(
-                            formatNaira(int.tryParse(_amountController.text.trim()) ?? 0),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: kAccent,
-                                fontSize: 16)),
+                              formatNaira(
+                                  int.tryParse(_amountController.text.trim()) ??
+                                      0),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: kAccent,
+                                  fontSize: 16)),
                         ],
                       ),
                     ),

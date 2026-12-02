@@ -68,9 +68,8 @@ class _TransactionsScreenState extends State<TransactionsScreen>
     } on AppFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _error = failure.isOffline
-            ? AppFailure.noInternetMessage
-            : failure.message;
+        _error =
+            failure.isOffline ? AppFailure.noInternetMessage : failure.message;
         _isLoading = false;
       });
     } catch (_) {
@@ -200,7 +199,8 @@ class _TransactionsScreenState extends State<TransactionsScreen>
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: kPagePadding, vertical: 4),
+        padding:
+            const EdgeInsets.symmetric(horizontal: kPagePadding, vertical: 4),
         itemCount: _transactions.length,
         itemBuilder: (context, i) {
           final t = _transactions[i];

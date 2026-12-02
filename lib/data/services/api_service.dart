@@ -98,16 +98,13 @@ class ApiService {
     required String fallback,
     bool authenticated = false,
   }) {
-    final serverMessage =
-        (data['error'] ?? data['message'])?.toString().trim();
-    final hasServerMessage =
-        serverMessage != null && serverMessage.isNotEmpty;
+    final serverMessage = (data['error'] ?? data['message'])?.toString().trim();
+    final hasServerMessage = serverMessage != null && serverMessage.isNotEmpty;
 
     if (response.statusCode == 401 || response.statusCode == 403) {
       return AppFailure(
-        kind: authenticated
-            ? AppFailureKind.unauthorized
-            : AppFailureKind.server,
+        kind:
+            authenticated ? AppFailureKind.unauthorized : AppFailureKind.server,
         message: hasServerMessage
             ? serverMessage
             : (authenticated
@@ -258,8 +255,12 @@ class ApiService {
     String? dataType,
     required String phone,
     String? planId,
+    String? idempotencyKey,
   }) async {
     final headers = await _getHeaders();
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
     final response = await _send(
       () => _client.post(
         Uri.parse('${AppConfig.apiUrl}/purchase'),
@@ -295,11 +296,21 @@ class ApiService {
   Future<List<dynamic>> getTransactions({
     String status = 'All',
     String query = '',
+    String type = 'All',
+    DateTime? dateFrom,
+    DateTime? dateTo,
+    int skip = 0,
+    int take = 20,
   }) async {
     final uri = Uri.parse('${AppConfig.apiUrl}/wallet/transactions').replace(
       queryParameters: {
         'status': status,
         'q': query,
+        'type': type,
+        'skip': skip.toString(),
+        'take': take.toString(),
+        if (dateFrom != null) 'dateFrom': dateFrom.toUtc().toIso8601String(),
+        if (dateTo != null) 'dateTo': dateTo.toUtc().toIso8601String(),
       },
     );
     final data = await _getObject(
@@ -354,6 +365,15 @@ class ApiService {
       fallback: 'Failed to report transaction',
       authenticated: true,
     );
+  }
+
+  Future<List<dynamic>> getTransactionReports() async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/transactions/report'),
+      failureMessage: 'Failed to load reports',
+    );
+    final reports = data['data'];
+    return reports is List ? reports : const <dynamic>[];
   }
 
   Future<List<dynamic>> getNetworks() async {

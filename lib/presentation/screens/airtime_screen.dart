@@ -57,7 +57,8 @@ class _AirtimeScreenState extends State<AirtimeScreen>
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
                     } else {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+                      Navigator.of(context)
+                          .pushReplacementNamed(AppRoutes.home);
                     }
                   },
                 ),
@@ -75,7 +76,8 @@ class _AirtimeScreenState extends State<AirtimeScreen>
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -96,7 +98,8 @@ class _AirtimeScreenState extends State<AirtimeScreen>
                         itemCount: MockData.networks.length,
                         itemBuilder: (context, i) {
                           final net = MockData.networks[i];
-                          final isSelected = net.name == appStore.selectedNetwork;
+                          final isSelected =
+                              net.name == appStore.selectedNetwork;
                           return Padding(
                             padding: const EdgeInsets.only(right: 10),
                             child: NetworkChip(
@@ -157,7 +160,8 @@ class _AirtimeScreenState extends State<AirtimeScreen>
                         if (tx == null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Not enough balance. Fund your wallet.'),
+                              content:
+                                  Text('Not enough balance. Fund your wallet.'),
                             ),
                           );
                           return;
