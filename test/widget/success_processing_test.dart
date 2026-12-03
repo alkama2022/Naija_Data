@@ -77,7 +77,10 @@ void main() {
         tester,
         AppRoutes.processing,
         settleAfter: false,
-        arguments: {'idempotencyKey': 'spinner-test'},
+        arguments: {
+          'idempotencyKey': 'spinner-test',
+          'quoteId': 'quote-spinner',
+        },
       );
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -101,7 +104,10 @@ void main() {
         tester,
         AppRoutes.processing,
         settleAfter: false,
-        arguments: {'idempotencyKey': 'successful-test'},
+        arguments: {
+          'idempotencyKey': 'successful-test',
+          'quoteId': 'quote-successful',
+        },
       );
       await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
@@ -130,7 +136,10 @@ void main() {
         tester,
         AppRoutes.processing,
         settleAfter: false,
-        arguments: {'idempotencyKey': 'failed-status-test'},
+        arguments: {
+          'idempotencyKey': 'failed-status-test',
+          'quoteId': 'quote-failed',
+        },
       );
       await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
@@ -159,7 +168,10 @@ void main() {
         tester,
         AppRoutes.processing,
         settleAfter: false,
-        arguments: {'idempotencyKey': 'failed-test'},
+        arguments: {
+          'idempotencyKey': 'failed-test',
+          'quoteId': 'quote-unaffordable',
+        },
       );
       await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);

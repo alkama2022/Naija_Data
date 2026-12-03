@@ -36,13 +36,13 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 class _TestHttpClient extends http.BaseClient {
-  final Future<http.StreamedResponse> Function(Uri) handler;
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
 
   _TestHttpClient(this.handler);
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async =>
-      handler(request.url);
+      handler(request);
 }
 
 class _TestConnectivity extends ConnectivityService {
@@ -50,7 +50,10 @@ class _TestConnectivity extends ConnectivityService {
   Future<bool> hasConnection({bool force = false}) async => true;
 }
 
-Future<http.StreamedResponse> _testTransactions(Uri uri) async {
+Future<http.StreamedResponse> _testTransactions(
+  http.BaseRequest request,
+) async {
+  final uri = request.url;
   if (uri.path.endsWith('/auth/me')) {
     return http.StreamedResponse(
       Stream<Uint8List>.value(
@@ -86,7 +89,13 @@ Future<http.StreamedResponse> _testTransactions(Uri uri) async {
     return http.StreamedResponse(
       Stream<Uint8List>.value(
         Uint8List.fromList(
-          utf8.encode(jsonEncode(<String, dynamic>{'referralBonus': 350})),
+          utf8.encode(
+            jsonEncode(<String, dynamic>{
+              'referralCode': 'TEST-REF',
+              'referralBonus': 350,
+              'friends': <dynamic>[],
+            }),
+          ),
         ),
       ),
       200,
@@ -180,6 +189,39 @@ Future<http.StreamedResponse> _testTransactions(Uri uri) async {
         Uint8List.fromList(utf8.encode(jsonEncode(matchingPlans))),
       ),
       200,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+  }
+
+  if (uri.path.endsWith('/purchase/quote') && request is http.Request) {
+    final requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+    final planId = requestBody['planId'];
+    if (planId is! String || planId.isEmpty) {
+      return http.StreamedResponse(
+        Stream<Uint8List>.value(
+          Uint8List.fromList(
+            utf8.encode(jsonEncode({'error': 'Invalid plan id'})),
+          ),
+        ),
+        400,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+    }
+    return http.StreamedResponse(
+      Stream<Uint8List>.value(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'quoteId': 'test-quote',
+              'plan': {'id': planId},
+              'sellingPrice': 300,
+              'expiresAt':
+                  DateTime.now().add(const Duration(minutes: 2)).toUtc().toIso8601String(),
+            }),
+          ),
+        ),
+      ),
+      201,
       headers: <String, String>{'content-type': 'application/json'},
     );
   }
@@ -302,8 +344,9 @@ Widget testApp({Widget? home}) {
                 kind: ServiceKind.swarp,
               ),
           AppRoutes.selectBundle: (_) => const SelectBundleScreen(),
-          AppRoutes.reviewPurchase: (_) => const ReviewPurchaseScreen(),
-          AppRoutes.processing: (_) => const ProcessingScreen(),
+          AppRoutes.reviewPurchase: (_) =>
+              ReviewPurchaseScreen(apiService: testApi),
+          AppRoutes.processing: (_) => ProcessingScreen(apiService: testApi),
           AppRoutes.success: (_) => const SuccessScreen(),
           AppRoutes.wallet: (_) => WalletScreen(apiService: testApi),
           AppRoutes.fundWallet: (_) => const FundWalletScreen(),

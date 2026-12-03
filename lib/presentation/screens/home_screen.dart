@@ -171,10 +171,16 @@ class _HomeScreenState extends State<HomeScreen>
       final bundles = <_FeaturedBundle>[];
       for (final network in networks) {
         final plans = await _api.getDataPlans(network.name);
-        if (plans.isEmpty) continue;
-        final plan = DataPlanModel.fromBackend(
-          Map<String, dynamic>.from(plans.first as Map),
-        );
+        final availablePlans = plans
+            .map(
+              (row) => DataPlanModel.fromBackend(
+                Map<String, dynamic>.from(row as Map),
+              ),
+            )
+            .where((plan) => plan.available)
+            .toList();
+        if (availablePlans.isEmpty) continue;
+        final plan = availablePlans.first;
         bundles.add(_FeaturedBundle(network: network, plan: plan));
       }
       if (mounted) {

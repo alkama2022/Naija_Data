@@ -174,7 +174,7 @@ void main() {
       await tester.tap(find.text('AO'));
       await settle(tester);
 
-      expect(find.text('DataNaija Customer'), findsWidgets);
+      expect(find.text('Amina Okafor'), findsWidgets);
     });
 
     testWidgets('the Buy Data quick action opens the buy screen',
@@ -248,7 +248,7 @@ void main() {
       await tester.tap(find.text('Profile'));
       await settle(tester);
 
-      expect(find.text('DataNaija Customer'), findsWidgets);
+      expect(find.text('Amina Okafor'), findsWidgets);
     });
 
     testWidgets('the support shortcut is shown on home', (tester) async {

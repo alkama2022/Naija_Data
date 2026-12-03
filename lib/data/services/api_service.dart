@@ -6,6 +6,7 @@ import 'package:data_naija_app/core/config/app_config.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/auth_service.dart';
 import 'package:data_naija_app/core/utils/connectivity_service.dart';
+import 'package:data_naija_app/data/models/purchase_quote.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -546,6 +547,7 @@ class ApiService {
     String? dataType,
     required String phone,
     String? planId,
+    required String quoteId,
     String? idempotencyKey,
     String? transactionPin,
   }) async {
@@ -566,16 +568,78 @@ class ApiService {
           'dataType': dataType,
           'phone': phone,
           'planId': planId,
+          'quoteId': quoteId,
         }),
       ),
     );
 
     final data = _decodeMap(response);
     if (response.statusCode == 200 || response.statusCode == 202) return data;
+    final currentQuote = data['currentQuote'];
+    if (response.statusCode == 409 && currentQuote is Map) {
+      final quote = Map<String, dynamic>.from(currentQuote);
+      final quoteId = quote['quoteId'];
+      final price = quote['sellingPrice'];
+      final expiry = quote['expiresAt'];
+      final parsedExpiry =
+          expiry is String ? DateTime.tryParse(expiry) : null;
+      final message = data['error'];
+      if (quoteId is String &&
+          quoteId.isNotEmpty &&
+          price is num &&
+          price.isFinite &&
+          price > 0 &&
+          price == price.toInt() &&
+          parsedExpiry != null) {
+        throw PurchasePriceChangedFailure(
+          message: message is String && message.isNotEmpty
+              ? message
+              : 'The price changed. Review the new price before confirming.',
+          statusCode: response.statusCode,
+          quote: PurchaseQuoteChange(
+            quoteId: quoteId,
+            sellingPrice: price.toInt(),
+            expiresAt: parsedExpiry,
+          ),
+        );
+      }
+      throw const AppFailure.invalidResponse();
+    }
     throw _failureFromResponse(
       response,
       data,
       fallback: 'Purchase failed',
+      authenticated: true,
+    );
+  }
+
+  Future<PurchaseQuote> requestPurchaseQuote({
+    required String planId,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/purchase/quote'),
+        headers: headers,
+        body: jsonEncode({'planId': planId}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 201) {
+      try {
+        final quote = PurchaseQuote.fromJson(data);
+        if (quote.planId != planId) {
+          throw const FormatException('Price quote is for another bundle.');
+        }
+        return quote;
+      } on FormatException {
+        throw const AppFailure.invalidResponse();
+      }
+    }
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not get the current bundle price',
       authenticated: true,
     );
   }

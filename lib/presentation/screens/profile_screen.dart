@@ -35,7 +35,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final user = profile['user'];
       if (user is! Map) throw const AppFailure.invalidResponse();
       final userMap = Map<String, dynamic>.from(user);
-      await AuthService.saveUser(userMap);
       if (mounted) {
         setState(() {
           _fullName = userMap['fullName']?.toString() ?? '';

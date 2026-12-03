@@ -21,6 +21,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
   late final AnimationController _controller;
   String? _idempotencyKey;
   String? _transactionPin;
+  String? _quoteId;
   bool _started = false;
   bool _submissionScheduled = false;
 
@@ -42,8 +43,10 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     if (arguments is Map) {
       final idempotencyKey = arguments['idempotencyKey'];
       final transactionPin = arguments['transactionPin'];
+      final quoteId = arguments['quoteId'];
       if (idempotencyKey is String) _idempotencyKey = idempotencyKey;
       if (transactionPin is String) _transactionPin = transactionPin;
+      if (quoteId is String) _quoteId = quoteId;
     }
     _idempotencyKey ??= appStore.purchaseIdempotencyKey;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -56,7 +59,11 @@ class _ProcessingScreenState extends State<ProcessingScreen>
     _started = true;
     try {
       final idempotencyKey = _idempotencyKey;
-      if (idempotencyKey == null || idempotencyKey.isEmpty) {
+      final quoteId = _quoteId;
+      if (idempotencyKey == null ||
+          idempotencyKey.isEmpty ||
+          quoteId == null ||
+          quoteId.isEmpty) {
         throw const AppFailure.invalidResponse();
       }
       final data = await (widget.apiService ?? ApiService()).purchaseDataBundle(
@@ -65,6 +72,7 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         dataType: appStore.dataType,
         planId: appStore.selectedPlanId,
         phone: appStore.phone,
+        quoteId: quoteId,
         idempotencyKey: idempotencyKey,
         transactionPin: _transactionPin,
       );
@@ -105,6 +113,13 @@ class _ProcessingScreenState extends State<ProcessingScreen>
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.success,
         arguments: tx,
+      );
+    } on PurchasePriceChangedFailure catch (failure) {
+      if (!mounted) return;
+      appStore.setPurchaseIdempotencyKey(null);
+      Navigator.of(context).pushReplacementNamed(
+        AppRoutes.reviewPurchase,
+        arguments: {'currentQuote': failure.quote},
       );
     } on AppFailure catch (failure) {
       if (!mounted) return;

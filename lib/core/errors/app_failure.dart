@@ -27,6 +27,28 @@ enum AppFailureKind {
   unknown,
 }
 
+class PurchasePriceChangedFailure extends AppFailure {
+  const PurchasePriceChangedFailure({
+    required super.message,
+    required this.quote,
+    super.statusCode,
+  }) : super(kind: AppFailureKind.server);
+
+  final PurchaseQuoteChange quote;
+}
+
+class PurchaseQuoteChange {
+  const PurchaseQuoteChange({
+    required this.quoteId,
+    required this.sellingPrice,
+    required this.expiresAt,
+  });
+
+  final String quoteId;
+  final int sellingPrice;
+  final DateTime expiresAt;
+}
+
 class AppFailure implements Exception {
   const AppFailure({
     required this.kind,

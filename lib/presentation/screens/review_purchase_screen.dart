@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
+import 'package:data_naija_app/data/models/purchase_quote.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
@@ -14,7 +15,9 @@ import 'package:flutter/material.dart';
 
 /// Review Purchase screen — summary of data purchase before confirmation.
 class ReviewPurchaseScreen extends StatefulWidget {
-  const ReviewPurchaseScreen({super.key});
+  const ReviewPurchaseScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
 
   @override
   State<ReviewPurchaseScreen> createState() => _ReviewPurchaseScreenState();
@@ -23,12 +26,83 @@ class ReviewPurchaseScreen extends StatefulWidget {
 class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
     with AppStateListener<ReviewPurchaseScreen> {
   bool _submitting = false;
+  bool _loadingQuote = false;
+  bool _routeArgumentsRead = false;
+  bool _priceChanged = false;
+  String? _quoteError;
+  PurchaseQuote? _quote;
+
+  ApiService get _api => widget.apiService ?? ApiService();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_routeArgumentsRead) return;
+    _routeArgumentsRead = true;
+    final arguments = ModalRoute.of(context)?.settings.arguments;
+    if (arguments is Map && arguments['currentQuote'] is PurchaseQuoteChange) {
+      final changed = arguments['currentQuote'] as PurchaseQuoteChange;
+      final planId = appStore.selectedPlanId;
+      if (planId != null) {
+        _quote = PurchaseQuote(
+          quoteId: changed.quoteId,
+          planId: planId,
+          sellingPrice: changed.sellingPrice,
+          expiresAt: changed.expiresAt,
+        );
+        _priceChanged = true;
+        _loadingQuote = false;
+        return;
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadQuote();
+    });
+  }
+
+  Future<void> _loadQuote() async {
+    if (_loadingQuote) return;
+    setState(() {
+      _loadingQuote = true;
+      _quoteError = null;
+    });
+    try {
+      final planId = appStore.selectedPlanId;
+      if (planId == null || planId.isEmpty) {
+        throw const AppFailure.invalidResponse();
+      }
+      final quote = await _api.requestPurchaseQuote(planId: planId);
+      if (!mounted) return;
+      setState(() {
+        _quote = quote;
+        _loadingQuote = false;
+        _priceChanged = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _quote = null;
+        _quoteError = failure.message;
+        _loadingQuote = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _quote = null;
+        _quoteError = 'Could not get the current bundle price.';
+        _loadingQuote = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final chosenText =
         '${appStore.dataType} · ${appStore.selectedGb} - ${appStore.selectedDays}';
-    final priceText = formatNaira(appStore.selectedPrice);
+    final quote = _quote;
+    final expired = quote != null && !quote.expiresAt.isAfter(DateTime.now());
+    final priceText =
+        quote == null ? 'Unavailable' : formatNaira(quote.sellingPrice);
 
     return Scaffold(
       backgroundColor: kBackground,
@@ -92,20 +166,63 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
                     _kvRow('Phone Number', appStore.phone),
                     _kvRow('Data Bundle', chosenText),
                     _kvRow('Price', priceText),
-                    _kvRow('Service Fee', '₦0'),
                     const Divider(height: 1),
                     _kvRow('Total', priceText, isTotal: true),
+                    if (quote != null)
+                      _kvRow(
+                        'Quote expires',
+                        quote.expiresAt.toLocal().toString().substring(0, 16),
+                      ),
                   ],
                 ),
               ),
+              if (_priceChanged)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Text(
+                    'The supplier price changed. Review the new total and confirm again to continue.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF8A5A00),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              if (_quoteError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Column(
+                    children: [
+                      Text(
+                        _quoteError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: kTextMuted),
+                      ),
+                      TextButton(
+                        onPressed: _loadingQuote ? null : _loadQuote,
+                        child: const Text('Refresh price'),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 24),
               Padding(
                 padding: const EdgeInsets.all(kPagePadding),
                 child: Column(
                   children: [
                     AppButton(
-                      onPressed: _confirmPurchase,
-                      child: const Text('Confirm Purchase'),
+                      onPressed: _loadingQuote || _submitting || quote == null
+                          ? null
+                          : expired
+                              ? _loadQuote
+                              : _confirmPurchase,
+                      child: Text(
+                        _loadingQuote
+                            ? 'Getting price...'
+                            : expired
+                                ? 'Refresh expired quote'
+                                : 'Confirm Purchase',
+                      ),
                     ),
                     const SizedBox(height: 8),
                     AppLinkButton(
@@ -156,7 +273,12 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
   }
 
   Future<void> _confirmPurchase() async {
-    if (_submitting) return;
+    final quote = _quote;
+    if (_submitting || quote == null) return;
+    if (!quote.expiresAt.isAfter(DateTime.now())) {
+      await _loadQuote();
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final profile = await ApiService().getCurrentUser();
@@ -184,6 +306,7 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
         AppRoutes.processing,
         arguments: {
           'idempotencyKey': idempotencyKey,
+          'quoteId': quote.quoteId,
           if (transactionPin != null) 'transactionPin': transactionPin,
         },
       );

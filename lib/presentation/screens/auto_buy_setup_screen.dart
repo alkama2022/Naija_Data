@@ -118,6 +118,7 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
               Map<String, dynamic>.from(row as Map),
             ),
           )
+          .where((plan) => plan.available)
           .toList();
       final types = plans.map((plan) => plan.type).whereType<String>().toSet();
       final type = types.contains(_dataType)
@@ -172,6 +173,7 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
               Map<String, dynamic>.from(row as Map),
             ),
           )
+          .where((plan) => plan.available)
           .toList();
       final types = plans.map((plan) => plan.type).whereType<String>().toSet();
       if (!mounted) return;
@@ -1028,6 +1030,7 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
         'planGb': plan.gb,
         'planDays': plan.days,
         'planId': plan.id,
+        'price': plan.price,
         'phone': _phoneController.text,
         'frequency': _frequencyKey,
         'interval': resolved.interval,
@@ -1035,6 +1038,7 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
         'daysOfWeek': _daysOfWeek.toList(),
         'timeOfDay': _timeOfDay,
         'timezone': kAutoBuyTimezone,
+        'consent': _consent,
         if (_startDateString != null) 'startDate': _startDateString,
       };
       final result = _isEditing

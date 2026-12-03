@@ -1,5 +1,6 @@
 import 'package:data_naija_app/core/utils/auto_buy_frequency.dart';
 import 'package:data_naija_app/core/utils/storage_service.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/screens/auto_buy_detail_screen.dart';
 import 'package:data_naija_app/presentation/screens/auto_buy_list_screen.dart';
 import 'package:data_naija_app/presentation/screens/auto_buy_setup_screen.dart';
@@ -15,6 +16,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await StorageService.init();
+    ApiService.setInstanceForTesting(testApi);
     await autoBuyRepository.clearCustomerData();
     resetAppState();
   });

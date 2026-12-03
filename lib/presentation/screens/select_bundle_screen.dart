@@ -51,6 +51,7 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
           .map((row) => DataPlanModel.fromBackend(
                 Map<String, dynamic>.from(row as Map),
               ))
+          .where((plan) => plan.available)
           .toList();
       if (!mounted) return;
       setState(() {

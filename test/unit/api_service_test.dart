@@ -171,6 +171,7 @@ void main() {
           expect(request.headers['Idempotency-Key'], 'request-once');
           expect(request.headers['X-Transaction-Pin'], '1234');
           expect(request.body, contains('"phone":"08012345678"'));
+          expect(request.body, contains('"quoteId":"quote-123"'));
           return http.Response(
             '{"transaction":{"status":"Successful"}}',
             200,
@@ -183,6 +184,7 @@ void main() {
         network: 'MTN',
         type: '1GB - 30 Days',
         phone: '08012345678',
+        quoteId: 'quote-123',
         idempotencyKey: 'request-once',
         transactionPin: '1234',
       );
@@ -215,12 +217,76 @@ void main() {
         type: '1GB - 30 Days',
         dataType: 'SME',
         phone: '08012345678',
+        quoteId: 'quote-123',
         planId: 'plan-1',
         idempotencyKey: 'pending-order',
       );
 
       expect(result['pending'], true);
       expect(result['transaction']['status'], 'Processing');
+    });
+
+    test('requests a customer-bound price quote for the selected plan',
+        () async {
+      final api = ApiService.withClient(
+        MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, endsWith('/purchase/quote'));
+          expect(request.body, '{"planId":"plan-1"}');
+          return http.Response(
+            jsonEncode({
+              'quoteId': 'quote-1',
+              'plan': {'id': 'plan-1'},
+              'sellingPrice': 350,
+              'expiresAt':
+                  DateTime.now().add(const Duration(minutes: 2)).toUtc().toIso8601String(),
+            }),
+            201,
+          );
+        }),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final quote = await api.requestPurchaseQuote(planId: 'plan-1');
+
+      expect(quote.quoteId, 'quote-1');
+      expect(quote.planId, 'plan-1');
+      expect(quote.sellingPrice, 350);
+    });
+
+    test('exposes a replacement quote when supplier repricing needs consent',
+        () async {
+      final api = ApiService.withClient(
+        MockClient((_) async => http.Response(
+              jsonEncode({
+                'error': 'The selling price changed.',
+                'currentQuote': {
+                  'quoteId': 'quote-repriced',
+                  'sellingPrice': 375,
+                  'expiresAt':
+                      DateTime.now().add(const Duration(minutes: 2)).toUtc().toIso8601String(),
+                },
+              }),
+              409,
+            )),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      await expectLater(
+        api.purchaseDataBundle(
+          network: 'MTN',
+          type: '1GB - 30 Days',
+          phone: '08012345678',
+          quoteId: 'quote-old',
+        ),
+        throwsA(
+          isA<PurchasePriceChangedFailure>().having(
+            (failure) => failure.quote.sellingPrice,
+            'replacement selling price',
+            375,
+          ),
+        ),
+      );
     });
   });
 }
