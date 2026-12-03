@@ -271,6 +271,16 @@ class ApiService {
     );
   }
 
+  Future<List<dynamic>> getAutoBuySchedules() async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/auto-buy'),
+      failureMessage: 'Failed to load Auto-Buy schedules',
+    );
+    final schedules = data['data'];
+    if (schedules is! List) throw const AppFailure.invalidResponse();
+    return schedules;
+  }
+
   Future<Map<String, dynamic>> purchaseDataBundle({
     required String network,
     required String type,

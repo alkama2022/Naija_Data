@@ -1,8 +1,11 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+import 'package:data_naija_app/data/models/data_plan.dart';
 import 'package:data_naija_app/data/models/network.dart';
+import 'package:data_naija_app/data/models/transaction.dart';
 import 'package:data_naija_app/data/models/service.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_link_button.dart';
@@ -11,14 +14,14 @@ import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:data_naija_app/presentation/widgets/service_tile.dart';
 import 'package:data_naija_app/presentation/widgets/transaction_item.dart';
-import 'package:data_naija_app/presentation/widgets/virtual_account_card.dart';
 import 'package:data_naija_app/presentation/widgets/wallet_card.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// Home screen — greeting, wallet, quick actions, popular bundles, recent transactions.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -26,9 +29,211 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with AppStateListener<HomeScreen> {
+  late final ApiService _api = widget.apiService ?? ApiService();
+  Map<String, dynamic>? _profile;
+  int? _walletBalance;
+  String? _profileError;
+  String? _walletError;
+  List<TransactionModel> _recentTransactions = const [];
+  bool _transactionsLoading = true;
+  String? _transactionsError;
+  List<_FeaturedBundle> _featuredBundles = const [];
+  bool _catalogueLoading = true;
+  String? _catalogueError;
+  int? _activeAutoBuyCount;
+  String? _autoBuyError;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHome();
+  }
+
+  Future<void> _loadHome() async {
+    if (_refreshing) return;
+    setState(() {
+      _refreshing = true;
+      _profile = null;
+      _walletBalance = null;
+      _profileError = null;
+      _walletError = null;
+      _recentTransactions = const [];
+      _transactionsLoading = true;
+      _transactionsError = null;
+      _featuredBundles = const [];
+      _catalogueLoading = true;
+      _catalogueError = null;
+      _activeAutoBuyCount = null;
+      _autoBuyError = null;
+    });
+
+    await Future.wait([
+      _loadProfile(),
+      _loadWallet(),
+      _loadRecentTransactions(),
+      _loadFeaturedBundles(),
+      _loadAutoBuyStatus(),
+    ]);
+
+    if (mounted) setState(() => _refreshing = false);
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final response = await _api.getCurrentUser();
+      final user = response['user'];
+      if (user is! Map) throw const AppFailure.invalidResponse();
+      final profile = Map<String, dynamic>.from(user);
+      if (mounted) {
+        setState(() {
+          _profile = profile;
+          appStore.setKycVerified(profile['kycVerified'] == true);
+        });
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) setState(() => _profileError = failure.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _profileError = 'Could not load your profile.');
+      }
+    }
+  }
+
+  Future<void> _loadWallet() async {
+    try {
+      final wallet = await _api.getWalletBalance();
+      final balance = wallet['balance'];
+      if (balance is! num) throw const AppFailure.invalidResponse();
+      final currentBalance = balance.toInt();
+      if (mounted) {
+        setState(() {
+          _walletBalance = currentBalance;
+          appRepository.syncBackendWalletAndTransaction(
+            newBalance: currentBalance,
+          );
+        });
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) setState(() => _walletError = failure.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _walletError = 'Could not load your wallet balance.');
+      }
+    }
+  }
+
+  Future<void> _loadRecentTransactions() async {
+    try {
+      final rows = await _api.getTransactions(take: 3);
+      final transactions = rows
+          .map((row) => TransactionModel.fromBackend(
+                Map<String, dynamic>.from(row as Map),
+              ))
+          .toList();
+      if (mounted) {
+        setState(() {
+          _recentTransactions = transactions;
+          _transactionsLoading = false;
+        });
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _transactionsError = failure.message;
+          _transactionsLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _transactionsError = 'Could not load recent transactions.';
+          _transactionsLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadFeaturedBundles() async {
+    try {
+      final rows = await _api.getNetworks();
+      final networks = rows
+          .map((row) => NetworkModel.fromBackend(
+                Map<String, dynamic>.from(row as Map),
+              ))
+          .toList();
+      final bundles = <_FeaturedBundle>[];
+      for (final network in networks) {
+        final plans = await _api.getDataPlans(network.name);
+        if (plans.isEmpty) continue;
+        final plan = DataPlanModel.fromBackend(
+          Map<String, dynamic>.from(plans.first as Map),
+        );
+        bundles.add(_FeaturedBundle(network: network, plan: plan));
+      }
+      if (mounted) {
+        setState(() {
+          _featuredBundles = bundles;
+          _catalogueLoading = false;
+        });
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _catalogueError = failure.message;
+          _catalogueLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _catalogueError = 'Could not load current data bundles.';
+          _catalogueLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadAutoBuyStatus() async {
+    try {
+      final schedules = await _api.getAutoBuySchedules();
+      final active = schedules.where((entry) {
+        if (entry is! Map) return false;
+        return entry['status'] == 'Active';
+      }).length;
+      if (mounted) setState(() => _activeAutoBuyCount = active);
+    } on AppFailure catch (failure) {
+      if (mounted) setState(() => _autoBuyError = failure.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _autoBuyError = 'Could not load Auto-Buy status.');
+      }
+    }
+  }
+
+  String get _customerFirstName {
+    final name = _profile?['fullName'];
+    if (name is! String || name.trim().isEmpty) return 'there';
+    return name.trim().split(RegExp(r'\s+')).first;
+  }
+
+  String get _customerInitials {
+    final name = _profile?['fullName'];
+    if (name is! String || name.trim().isEmpty) return '?';
+    final parts = name.trim().split(RegExp(r'\s+'));
+    return parts.take(2).map((part) => part[0].toUpperCase()).join();
+  }
+
+  String get _timeGreeting {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning!';
+    if (hour < 17) return 'Good afternoon!';
+    return 'Good evening!';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final recentTransactions = appRepository.transactions;
+    final recentTransactions = _recentTransactions;
 
     return Scaffold(
       backgroundColor: kHomeBackground,
@@ -38,308 +243,259 @@ class _HomeScreenState extends State<HomeScreen>
             Column(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(kPagePadding),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Header
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const AppLogo(size: 40),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Hello, Chinedu',
-                                    style: TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      color: kTextPrimary,
+                  child: RefreshIndicator(
+                    onRefresh: _loadHome,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(kPagePadding),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Header
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const AppLogo(size: 40),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Hello, $_customerFirstName',
+                                      style: TextStyle(
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w800,
+                                        color: kTextPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    'Good morning!',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: kTextMuted,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _profileError == null
+                                          ? _timeGreeting
+                                          : 'Profile unavailable',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: kTextMuted,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 44,
-                                  height: 44,
-                                  child: IconButton(
-                                    padding: EdgeInsets.zero,
-                                    tooltip: 'Notifications',
-                                    onPressed: () => Navigator.of(context)
-                                        .pushNamed(AppRoutes.notifications),
-                                    icon: const Icon(
-                                      Icons.notifications_none,
-                                      size: 22,
-                                      color: kTextPrimary,
-                                    ),
-                                  ),
+                                  ],
                                 ),
-                                const SizedBox(width: 4),
-                                GestureDetector(
-                                  onTap: () => Navigator.of(context)
-                                      .pushNamed(AppRoutes.profile),
-                                  child: Container(
+                              ),
+                              const SizedBox(width: 8),
+                              Row(
+                                children: [
+                                  SizedBox(
                                     width: 44,
                                     height: 44,
-                                    decoration: const BoxDecoration(
-                                      color: kAccent,
-                                      shape: BoxShape.circle,
+                                    child: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      tooltip: 'Notifications',
+                                      onPressed: () => Navigator.of(context)
+                                          .pushNamed(AppRoutes.notifications),
+                                      icon: const Icon(
+                                        Icons.notifications_none,
+                                        size: 22,
+                                        color: kTextPrimary,
+                                      ),
                                     ),
-                                    child: const Center(
-                                      child: Text(
-                                        'CO',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  GestureDetector(
+                                    onTap: () => Navigator.of(context)
+                                        .pushNamed(AppRoutes.profile),
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: const BoxDecoration(
+                                        color: kAccent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          _customerInitials,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 26),
-                        // Wallet card
-                        WalletCard(
-                          balance: appRepository.balance,
-                          hideBalance: appStore.balanceHidden,
-                          onToggleVisibility: appStore.toggleBalanceVisibility,
-                          onFund: () {
-                            Navigator.of(context)
-                                .pushNamed(AppRoutes.fundWallet);
-                          },
-                          onReferral: () {
-                            Navigator.of(context).pushNamed(AppRoutes.referral);
-                          },
-                          accountNumber: appStore.kycVerified
-                              ? MockData.defaultAccountNumber
-                              : null,
-                          onCopyAccount: appStore.kycVerified
-                              ? () async {
-                                  await Clipboard.setData(
-                                    const ClipboardData(
-                                      text: MockData.defaultAccountNumber,
-                                    ),
-                                  );
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Account number copied'),
-                                    ),
-                                  );
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: 14),
-                        _virtualAccounts(),
-                        const SizedBox(height: 14),
-                        // KYC nudge
-                        if (!appStore.kycVerified) ...[
-                          GestureDetector(
-                            onTap: () =>
-                                Navigator.of(context).pushNamed(AppRoutes.kyc),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  width: 1,
-                                  color: const Color(0xFFF3DFA8),
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                color: const Color(0xFFFFF8E6),
+                                ],
                               ),
-                              child: const Text(
-                                'Verify your identity to get your funding account ›',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF5A4A12),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        // Quick actions
-                        Row(
-                          children: [
-                            _quickAction(
-                              icon: const Icon(
-                                Icons.data_usage,
-                                size: 22,
-                                color: kAccent,
-                              ),
-                              label: 'Buy Data',
-                              onTap: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.buyData),
-                            ),
-                            _quickAction(
-                              icon: const Icon(
-                                Icons.account_balance_wallet_outlined,
-                                size: 22,
-                                color: kAccent,
-                              ),
-                              label: 'Wallet',
-                              onTap: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.wallet),
-                            ),
-                            _quickAction(
-                              icon: const Icon(
-                                Icons.receipt_long,
-                                size: 22,
-                                color: kAccent,
-                              ),
-                              label: 'Transactions',
-                              onTap: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.transactions),
-                            ),
-                            _quickAction(
-                              icon: const Icon(
-                                Icons.help_outline,
-                                size: 22,
-                                color: kAccent,
-                              ),
-                              label: 'Help',
-                              onTap: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.help),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        // Auto-Buy and identity verification
-                        _autoBuyAndVerifyRow(),
-                        const SizedBox(height: 18),
-                        // Services grid
-                        const Text(
-                          'Services',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: kTextPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _servicesGrid(),
-                        const SizedBox(height: 14),
-                        // Popular bundles
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Popular Data Bundles',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: kTextPrimary,
-                                ),
-                              ),
-                            ),
-                            AppLinkButton(
-                              child: const Text('See All'),
-                              onPressed: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.buyData),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final b in MockData.popularBundles)
-                                Builder(builder: (context) {
-                                  final net = MockData.networks.firstWhere(
-                                    (n) => n.name == b.network,
-                                  );
-                                  return _popularBundleCard(net, b);
-                                }),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        // Recent transactions
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Recent Transactions',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: kTextPrimary,
+                          const SizedBox(height: 26),
+                          // Wallet card
+                          WalletCard(
+                            balance: _walletBalance ?? 0,
+                            hideBalance: appStore.balanceHidden,
+                            balanceLoading:
+                                _walletBalance == null && _walletError == null,
+                            balanceError: _walletError,
+                            onToggleVisibility:
+                                appStore.toggleBalanceVisibility,
+                            onFund: () {
+                              Navigator.of(context)
+                                  .pushNamed(AppRoutes.fundWallet);
+                            },
+                            onReferral: () {
+                              Navigator.of(context)
+                                  .pushNamed(AppRoutes.referral);
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          _virtualAccounts(),
+                          const SizedBox(height: 14),
+                          // KYC nudge
+                          if (_profile != null &&
+                              _profile?['kycVerified'] != true) ...[
+                            GestureDetector(
+                              onTap: () => Navigator.of(context)
+                                  .pushNamed(AppRoutes.kyc),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    width: 1,
+                                    color: const Color(0xFFF3DFA8),
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                  color: const Color(0xFFFFF8E6),
+                                ),
+                                child: const Text(
+                                  'Verify your identity to complete KYC ›',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF5A4A12),
+                                  ),
                                 ),
                               ),
                             ),
-                            AppLinkButton(
-                              child: const Text('See All'),
-                              onPressed: () => Navigator.of(context)
-                                  .pushNamed(AppRoutes.transactions),
-                            ),
+                            const SizedBox(height: 12),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-                        AppCard(
-                          padding: const EdgeInsets.all(0),
-                          margin: const EdgeInsets.only(bottom: kPagePadding),
-                          child: recentTransactions.isEmpty
-                              ? const Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Text(
-                                    'No transactions yet.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: kTextMuted,
-                                    ),
-                                  ),
-                                )
-                              : Column(
-                                  children: List.generate(
-                                    recentTransactions.take(3).length,
-                                    (i) => Column(
-                                      children: [
-                                        TransactionItem(
-                                          transaction: recentTransactions[i],
-                                          onTap: () {
-                                            Navigator.of(context).pushNamed(
-                                              AppRoutes.transactionDetail,
-                                              arguments: recentTransactions[i],
-                                            );
-                                          },
-                                        ),
-                                        if (i <
-                                            recentTransactions.take(3).length -
-                                                1)
-                                          const Divider(height: 1),
-                                      ],
-                                    ),
+                          // Quick actions
+                          Row(
+                            children: [
+                              _quickAction(
+                                icon: const Icon(
+                                  Icons.data_usage,
+                                  size: 22,
+                                  color: kAccent,
+                                ),
+                                label: 'Buy Data',
+                                onTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.buyData),
+                              ),
+                              _quickAction(
+                                icon: const Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                  size: 22,
+                                  color: kAccent,
+                                ),
+                                label: 'Wallet',
+                                onTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.wallet),
+                              ),
+                              _quickAction(
+                                icon: const Icon(
+                                  Icons.receipt_long,
+                                  size: 22,
+                                  color: kAccent,
+                                ),
+                                label: 'Transactions',
+                                onTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.transactions),
+                              ),
+                              _quickAction(
+                                icon: const Icon(
+                                  Icons.help_outline,
+                                  size: 22,
+                                  color: kAccent,
+                                ),
+                                label: 'Help',
+                                onTap: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.help),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          // Auto-Buy and identity verification
+                          _autoBuyAndVerifyRow(),
+                          const SizedBox(height: 18),
+                          // Services grid
+                          const Text(
+                            'Services',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: kTextPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _servicesGrid(),
+                          const SizedBox(height: 14),
+                          // Popular bundles
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Popular Data Bundles',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: kTextPrimary,
                                   ),
                                 ),
-                        ),
-                      ],
+                              ),
+                              AppLinkButton(
+                                child: const Text('See All'),
+                                onPressed: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.buyData),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: _catalogueContent(),
+                          ),
+                          const SizedBox(height: 14),
+                          // Recent transactions
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Recent Transactions',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: kTextPrimary,
+                                  ),
+                                ),
+                              ),
+                              AppLinkButton(
+                                child: const Text('See All'),
+                                onPressed: () => Navigator.of(context)
+                                    .pushNamed(AppRoutes.transactions),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          AppCard(
+                            padding: const EdgeInsets.all(0),
+                            margin: const EdgeInsets.only(bottom: kPagePadding),
+                            child: _transactionsContent(recentTransactions),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -359,53 +515,112 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// The funding accounts shown directly below the wallet.
-  Widget _virtualAccounts() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Let both cards peek on wider phones, but never force a card wider
-        // than the current screen. The row scrolls horizontally when the
-        // second card does not fit.
-        final cardWidth =
-            constraints.maxWidth < 280 ? constraints.maxWidth : 280.0;
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < MockData.virtualAccounts.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                SizedBox(
-                  width: cardWidth,
-                  child: Builder(
-                    builder: (context) {
-                      final account = MockData.virtualAccounts[i];
-                      return VirtualAccountCard(
-                        account: account,
-                        onCopy: () => _copyAccountNumber(
-                          account.provider,
-                          account.accountNumber,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-        );
-      },
+  Widget _catalogueContent() {
+    if (_catalogueLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: CircularProgressIndicator(),
+      );
+    }
+    if (_catalogueError != null) {
+      return Text(
+        _catalogueError!,
+        style: const TextStyle(color: kTextMuted, fontSize: 13),
+      );
+    }
+    if (_featuredBundles.isEmpty) {
+      return const Text(
+        'No data bundles are available right now.',
+        style: TextStyle(color: kTextMuted, fontSize: 13),
+      );
+    }
+    return Row(
+      children: [
+        for (final bundle in _featuredBundles) _popularBundleCard(bundle),
+      ],
     );
   }
 
-  Future<void> _copyAccountNumber(String provider, String number) async {
-    await Clipboard.setData(ClipboardData(text: number));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('$provider account number copied')),
+  Widget _transactionsContent(List<TransactionModel> transactions) {
+    if (_transactionsLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: CircularProgressIndicator()),
       );
+    }
+    if (_transactionsError != null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          _transactionsError!,
+          style: const TextStyle(fontSize: 13, color: kTextMuted),
+        ),
+      );
+    }
+    if (transactions.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text(
+          'No transactions yet.',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: kTextMuted,
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < transactions.length; i++) ...[
+          TransactionItem(
+            transaction: transactions[i],
+            onTap: () {
+              Navigator.of(context).pushNamed(
+                AppRoutes.transactionDetail,
+                arguments: transactions[i],
+              );
+            },
+          ),
+          if (i < transactions.length - 1) const Divider(height: 1),
+        ],
+      ],
+    );
+  }
+
+  Widget _virtualAccounts() {
+    return AppCard(
+      child: Row(
+        children: [
+          const Icon(
+            Icons.account_balance_outlined,
+            color: kTextMuted,
+            size: 24,
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Bank transfer accounts unavailable',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: kTextPrimary,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Your virtual account details are not available yet.',
+                  style: TextStyle(fontSize: 12, color: kTextMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// The WhatsApp support shortcut shown over the Home content.
@@ -445,8 +660,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Auto-Buy and Verify Account shortcuts, shown side by side.
   Widget _autoBuyAndVerifyRow() {
-    final active = autoBuyRepository.activeSchedules.length;
-
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,10 +668,13 @@ class _HomeScreenState extends State<HomeScreen>
             child: _homeActionCard(
               leading: const AppLogo(size: 40),
               title: 'Auto-Buy',
-              subtitle: active == 0
-                  ? 'Let us buy your data on a schedule'
-                  : '$active active schedule'
-                      '${active == 1 ? '' : 's'}',
+              subtitle: _autoBuyError ??
+                  (_activeAutoBuyCount == null
+                      ? 'Loading schedules…'
+                      : _activeAutoBuyCount == 0
+                          ? 'No active schedules'
+                          : '$_activeAutoBuyCount active schedule'
+                              '${_activeAutoBuyCount == 1 ? '' : 's'}'),
               onTap: () =>
                   Navigator.of(context).pushNamed(AppRoutes.autoBuyList),
             ),
@@ -480,7 +696,11 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               title: 'Verify Account',
-              subtitle: appStore.kycVerified ? 'Verified' : 'NIN or BVN',
+              subtitle: _profile == null
+                  ? (_profileError ?? 'Loading verification status…')
+                  : _profile?['kycVerified'] == true
+                      ? 'Verified'
+                      : 'NIN or BVN',
               onTap: () => Navigator.of(context).pushNamed(AppRoutes.kyc),
             ),
           ),
@@ -677,7 +897,9 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _popularBundleCard(NetworkModel net, PopularBundle bundle) {
+  Widget _popularBundleCard(_FeaturedBundle bundle) {
+    final net = bundle.network;
+    final plan = bundle.plan;
     return Container(
       width: 104,
       margin: const EdgeInsets.only(right: 10),
@@ -705,7 +927,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            bundle.network,
+            net.name,
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
@@ -715,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 2),
           Text(
-            bundle.gb,
+            plan.gb,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
@@ -725,7 +947,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 1),
           Text(
-            bundle.priceText,
+            '₦${plan.price}',
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -735,7 +957,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 1),
           Text(
-            bundle.days,
+            plan.days,
             style: const TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w500,
@@ -802,4 +1024,11 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
   }
+}
+
+class _FeaturedBundle {
+  const _FeaturedBundle({required this.network, required this.plan});
+
+  final NetworkModel network;
+  final DataPlanModel plan;
 }

@@ -10,6 +10,8 @@ class WalletCard extends StatelessWidget {
     super.key,
     required this.balance,
     this.hideBalance = false,
+    this.balanceLoading = false,
+    this.balanceError,
     this.onToggleVisibility,
     this.onFund,
     this.onReferral,
@@ -19,6 +21,8 @@ class WalletCard extends StatelessWidget {
 
   final int balance;
   final bool hideBalance;
+  final bool balanceLoading;
+  final String? balanceError;
   final VoidCallback? onToggleVisibility;
   final VoidCallback? onFund;
   final VoidCallback? onReferral;
@@ -27,7 +31,13 @@ class WalletCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayBalance = hideBalance ? '₦ ••••••' : formatNaira(balance);
+    final displayBalance = balanceLoading
+        ? 'Loading…'
+        : balanceError != null
+            ? 'Unavailable'
+            : hideBalance
+                ? '₦ ••••••'
+                : formatNaira(balance);
 
     return Container(
       width: double.infinity,
@@ -78,6 +88,17 @@ class WalletCard extends StatelessWidget {
               letterSpacing: -0.02,
             ),
           ),
+          if (balanceError != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              balanceError!,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: kMutedOnWallet,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

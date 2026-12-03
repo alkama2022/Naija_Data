@@ -1,13 +1,17 @@
 // Tests for the home screen: content, the header actions, the quick
 // actions, the support shortcut, and the layout at phone sizes.
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:data_naija_app/core/utils/connectivity_service.dart';
 import 'package:data_naija_app/presentation/screens/home_screen.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:data_naija_app/presentation/widgets/transaction_item.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import '../helpers.dart';
 import '../test_app.dart';
@@ -23,13 +27,15 @@ void main() {
   /// The viewport is the prototype's 390 × 844 so the layout matches the
   /// design and overflows are caught rather than hidden by a tall screen.
   Future<void> pumpHome(WidgetTester tester,
-      {Size size = const Size(390, 844)}) async {
+      {Size size = const Size(390, 844), ApiService? apiService}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(testApp(home: const HomeScreen()));
+    await tester.pumpWidget(
+      testApp(home: HomeScreen(apiService: apiService ?? testApi)),
+    );
     await settle(tester);
   }
 
@@ -38,16 +44,15 @@ void main() {
         (tester) async {
       await pumpHome(tester);
 
-      expect(find.text('Hello, Chinedu'), findsOneWidget);
-      expect(find.text('Good morning!'), findsOneWidget);
+      expect(find.text('Hello, Amina'), findsOneWidget);
+      expect(find.textContaining('Good '), findsOneWidget);
       expect(find.text('Wallet Balance'), findsOneWidget);
       expect(find.text('Fund Wallet'), findsOneWidget);
       expect(find.text('Referral'), findsOneWidget);
-      expect(find.text('Palmpay'), findsOneWidget);
-      expect(find.text('Moniepoint'), findsOneWidget);
-      expect(find.text('6684717385'), findsOneWidget);
-      expect(find.text('0123456789'), findsOneWidget);
-      expect(find.text('BBKDATA'), findsNWidgets(2));
+      expect(find.text('Bank transfer accounts unavailable'), findsOneWidget);
+      expect(find.text('6684717385'), findsNothing);
+      expect(find.text('0123456789'), findsNothing);
+      expect(find.text('500MB'), findsWidgets);
       expect(find.text('Popular Data Bundles'), findsOneWidget);
       expect(find.text('Recent Transactions'), findsOneWidget);
       expect(find.text('Auto-Buy'), findsOneWidget);
@@ -55,12 +60,12 @@ void main() {
       expect(find.text('NIN or BVN'), findsOneWidget);
     });
 
-    testWidgets('shows the KYC nudge until the customer is verified',
+    testWidgets('uses authenticated KYC status, not cached local state',
         (tester) async {
       await pumpHome(tester);
 
       expect(
-        find.text('Verify your identity to get your funding account ›'),
+        find.text('Verify your identity to complete KYC ›'),
         findsOneWidget,
       );
 
@@ -68,16 +73,70 @@ void main() {
       await settle(tester);
 
       expect(
-        find.text('Verify your identity to get your funding account ›'),
-        findsNothing,
+        find.text('Verify your identity to complete KYC ›'),
+        findsOneWidget,
       );
     });
 
     testWidgets('lists the recent transactions', (tester) async {
       await pumpHome(tester);
 
-      // The home screen shows at most the three most recent transactions.
-      expect(find.byType(TransactionItem), findsNWidgets(3));
+      expect(find.byType(TransactionItem), findsNWidgets(2));
+    });
+
+    testWidgets('shows another customer only from that customer API response',
+        (tester) async {
+      final api = _homeApi(
+        profile: {
+          'id': 'customer-2',
+          'fullName': 'Tunde Balogun',
+          'kycVerified': true,
+        },
+        transactions: [
+          {
+            'id': 'private-tx',
+            'title': 'Customer-specific transaction',
+            'subtitle': 'Airtel 2GB',
+            'amount': -700,
+            'status': 'Successful',
+            'phone': '08000000002',
+            'ref': 'PRIVATE-REF',
+            'typeKey': 'd',
+          },
+        ],
+      );
+      await pumpHome(tester, apiService: api);
+
+      expect(find.text('Hello, Tunde'), findsOneWidget);
+      expect(find.text('Customer-specific transaction'), findsOneWidget);
+      expect(find.text('Hello, Amina'), findsNothing);
+      expect(find.text('Data Purchase'), findsNothing);
+      expect(find.text('Verified'), findsOneWidget);
+      expect(
+        find.text('Verify your identity to get your funding account ›'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('shows explicit empty and error states without mock fallbacks',
+        (tester) async {
+      final api = _homeApi(
+        failProfile: true,
+        transactions: const [],
+        plans: const [],
+      );
+      await pumpHome(tester, apiService: api);
+
+      expect(find.text('Hello, there'), findsOneWidget);
+      expect(find.text('Profile unavailable'), findsOneWidget);
+      expect(find.text('No transactions yet.'), findsOneWidget);
+      expect(
+        find.text('No data bundles are available right now.'),
+        findsOneWidget,
+      );
+      expect(find.text('Bank transfer accounts unavailable'), findsOneWidget);
+      expect(find.text('Hello, Chinedu'), findsNothing);
+      expect(find.text('6684717385'), findsNothing);
     });
   });
 
@@ -151,10 +210,16 @@ void main() {
 
     testWidgets('the Verify Account card reflects the verified state',
         (tester) async {
-      await pumpHome(tester);
-
-      appStore.setKycVerified(true);
-      await settle(tester);
+      await pumpHome(
+        tester,
+        apiService: _homeApi(
+          profile: {
+            'id': 'verified-customer',
+            'fullName': 'Verified Customer',
+            'kycVerified': true,
+          },
+        ),
+      );
 
       expect(find.text('Verify Account'), findsOneWidget);
       expect(find.text('Verified'), findsOneWidget);
@@ -184,68 +249,6 @@ void main() {
 
       expect(find.text('Referral bonus'), findsOneWidget);
     });
-
-    testWidgets('copies the Palmpay account number', (tester) async {
-      final calls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          calls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-
-      await pumpHome(tester);
-
-      final copyButton = find.byTooltip('Copy Palmpay account number');
-      await tester.ensureVisible(copyButton);
-      await settle(tester);
-      await tester.tap(copyButton);
-      await tester.pump();
-
-      expect(
-        calls
-            .where((call) => call.method == 'Clipboard.setData')
-            .map((call) => (call.arguments as Map)['text']),
-        contains('6684717385'),
-      );
-      expect(find.text('Palmpay account number copied'), findsOneWidget);
-    });
-
-    testWidgets('copies the Moniepoint account number', (tester) async {
-      final calls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          calls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-
-      await pumpHome(tester);
-
-      final copyButton = find.byTooltip('Copy Moniepoint account number');
-      await tester.ensureVisible(copyButton);
-      await settle(tester);
-      await tester.tap(copyButton);
-      await tester.pump();
-
-      expect(
-        calls
-            .where((call) => call.method == 'Clipboard.setData')
-            .map((call) => (call.arguments as Map)['text']),
-        contains('0123456789'),
-      );
-      expect(find.text('Moniepoint account number copied'), findsOneWidget);
-    });
   });
 
   group('home layout', () {
@@ -262,4 +265,86 @@ void main() {
       });
     }
   });
+}
+
+ApiService _homeApi({
+  Map<String, dynamic> profile = const {
+    'id': 'customer-1',
+    'fullName': 'Amina Okafor',
+    'kycVerified': false,
+  },
+  List<Map<String, dynamic>> transactions = const [
+    {
+      'id': 'tx-1',
+      'title': 'Customer data purchase',
+      'subtitle': 'MTN 1GB',
+      'amount': -300,
+      'status': 'Successful',
+      'phone': '08000000001',
+      'ref': 'CUSTOMER-REF-1',
+      'typeKey': 'd',
+    },
+  ],
+  List<Map<String, dynamic>> plans = const [
+    {
+      'id': 'plan-1',
+      'type': 'SME',
+      'gb': '1GB',
+      'days': '30 Days',
+      'price': 300,
+    },
+  ],
+  bool failProfile = false,
+}) {
+  final client = _HomeHttpClient((uri) async {
+    if (uri.path.endsWith('/auth/me')) {
+      final body = failProfile
+          ? <String, dynamic>{'error': 'Profile unavailable'}
+          : <String, dynamic>{'user': profile};
+      return _jsonResponse(body, statusCode: failProfile ? 503 : 200);
+    }
+    if (uri.path.endsWith('/wallet/balance')) {
+      return _jsonResponse({'balance': 8765});
+    }
+    if (uri.path.endsWith('/wallet/transactions')) {
+      return _jsonResponse(transactions);
+    }
+    if (uri.path.endsWith('/networks')) {
+      return _jsonResponse([
+        {
+          'id': 'MTN',
+          'name': 'MTN',
+          'abbreviation': 'MTN',
+          'bgColor': '#FFCC00',
+          'fgColor': '#10231A',
+        },
+      ]);
+    }
+    if (uri.path.endsWith('/data-plans')) return _jsonResponse(plans);
+    if (uri.path.endsWith('/auto-buy')) return _jsonResponse([]);
+    return _jsonResponse({'error': 'Not found'}, statusCode: 404);
+  });
+  return ApiService.withClient(
+    client,
+    connectivity: ConnectivityService(probe: () async => true),
+  );
+}
+
+http.StreamedResponse _jsonResponse(Object body, {int statusCode = 200}) {
+  return http.StreamedResponse(
+    Stream<Uint8List>.value(Uint8List.fromList(utf8.encode(jsonEncode(body)))),
+    statusCode,
+    headers: const {'content-type': 'application/json'},
+  );
+}
+
+class _HomeHttpClient extends http.BaseClient {
+  _HomeHttpClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(Uri) handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    return handler(request.url);
+  }
 }

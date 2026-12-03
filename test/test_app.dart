@@ -51,6 +51,36 @@ class _TestConnectivity extends ConnectivityService {
 }
 
 Future<http.StreamedResponse> _testTransactions(Uri uri) async {
+  if (uri.path.endsWith('/auth/me')) {
+    return http.StreamedResponse(
+      Stream<Uint8List>.value(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode(<String, dynamic>{
+              'user': {
+                'id': 'test-customer-1',
+                'fullName': 'Amina Okafor',
+                'kycVerified': false,
+              },
+            }),
+          ),
+        ),
+      ),
+      200,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+  }
+
+  if (uri.path.endsWith('/auto-buy')) {
+    return http.StreamedResponse(
+      Stream<Uint8List>.value(
+        Uint8List.fromList(utf8.encode(jsonEncode(<dynamic>[]))),
+      ),
+      200,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+  }
+
   if (uri.path.endsWith('/networks')) {
     return http.StreamedResponse(
       Stream<Uint8List>.value(
