@@ -344,9 +344,8 @@ Widget testApp({Widget? home}) {
                 kind: ServiceKind.swarp,
               ),
           AppRoutes.selectBundle: (_) => const SelectBundleScreen(),
-          AppRoutes.reviewPurchase: (_) =>
-              ReviewPurchaseScreen(apiService: testApi),
-          AppRoutes.processing: (_) => ProcessingScreen(apiService: testApi),
+          AppRoutes.reviewPurchase: (_) => const ReviewPurchaseScreen(),
+          AppRoutes.processing: (_) => const ProcessingScreen(),
           AppRoutes.success: (_) => const SuccessScreen(),
           AppRoutes.wallet: (_) => WalletScreen(apiService: testApi),
           AppRoutes.fundWallet: (_) => const FundWalletScreen(),
