@@ -1,12 +1,14 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/auto_buy_frequency.dart';
 import 'package:data_naija_app/core/utils/auto_buy_schedule_engine.dart';
 import 'package:data_naija_app/core/utils/auto_buy_time.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
 import 'package:data_naija_app/core/utils/phone_validator.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/data/models/auto_buy_schedule.dart';
 import 'package:data_naija_app/data/models/data_plan.dart';
+import 'package:data_naija_app/data/models/network.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
@@ -35,11 +37,16 @@ class AutoBuySetupScreen extends StatefulWidget {
 }
 
 class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
+  final ApiService _api = ApiService();
   late final TextEditingController _phoneController;
 
   late String _network;
   late String _dataType;
-  late DataPlanModel? _plan;
+  DataPlanModel? _plan;
+  List<NetworkModel> _networks = const [];
+  List<DataPlanModel> _plans = const [];
+  bool _loadingCatalogue = true;
+  String? _catalogueError;
   late String _frequencyKey;
   late int _customInterval;
   late AutoBuyUnit _customUnit;
@@ -70,11 +77,6 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
 
     _network = existing?.network ?? 'MTN';
     _dataType = existing?.planType ?? 'SME';
-    _plan = _findPlan(
-      existing?.planType ?? _dataType,
-      existing?.planGb,
-      existing?.planDays,
-    );
     _frequencyKey = existing?.frequency ?? AutoBuyFrequencies.defaultKey;
     _customInterval = existing?.interval ?? 3;
     _customUnit = existing?.unitType ?? AutoBuyUnit.days;
@@ -82,8 +84,9 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
     _timeOfDay = existing?.timeOfDay ?? '08:00';
     _startDate = null;
     _phoneController = TextEditingController(
-      text: existing?.phone ?? MockData.defaultUser.phone,
+      text: existing?.phone ?? appStore.phone,
     );
+    _loadCatalogue();
   }
 
   @override
@@ -92,13 +95,107 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
     super.dispose();
   }
 
-  DataPlanModel? _findPlan(String type, String? gb, String? days) {
-    final config = MockData.dataTypes[type];
-    if (config == null || gb == null || days == null) return null;
-    for (final plan in config.plans) {
-      if (plan.gb == gb && plan.days == days) return plan;
+  Future<void> _loadCatalogue() async {
+    setState(() {
+      _loadingCatalogue = true;
+      _catalogueError = null;
+    });
+    try {
+      final networks = (await _api.getNetworks())
+          .map(
+            (row) => NetworkModel.fromBackend(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList();
+      if (networks.isEmpty) throw const AppFailure.invalidResponse();
+      final network = networks.any((item) => item.name == _network)
+          ? _network
+          : networks.first.name;
+      final plans = (await _api.getDataPlans(network))
+          .map(
+            (row) => DataPlanModel.fromBackend(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList();
+      final types = plans.map((plan) => plan.type).whereType<String>().toSet();
+      final type = types.contains(_dataType)
+          ? _dataType
+          : (types.isEmpty ? '' : types.first);
+      DataPlanModel? selectedPlan;
+      for (final plan in plans) {
+        if (plan.type == type &&
+            plan.gb == widget.existing?.planGb &&
+            plan.days == widget.existing?.planDays) {
+          selectedPlan = plan;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _networks = networks;
+        _network = network;
+        _plans = plans;
+        _dataType = type;
+        _plan = selectedPlan;
+        _loadingCatalogue = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _catalogueError =
+            failure.isOffline ? AppFailure.noInternetMessage : failure.message;
+        _loadingCatalogue = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _catalogueError = 'Could not load available data bundles.';
+        _loadingCatalogue = false;
+      });
     }
-    return null;
+  }
+
+  Future<void> _loadPlans(String network) async {
+    setState(() {
+      _network = network;
+      _plans = const [];
+      _plan = null;
+      _loadingCatalogue = true;
+      _catalogueError = null;
+    });
+    try {
+      final plans = (await _api.getDataPlans(network))
+          .map(
+            (row) => DataPlanModel.fromBackend(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList();
+      final types = plans.map((plan) => plan.type).whereType<String>().toSet();
+      if (!mounted) return;
+      setState(() {
+        _plans = plans;
+        if (!types.contains(_dataType)) {
+          _dataType = types.isEmpty ? '' : types.first;
+        }
+        _loadingCatalogue = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _catalogueError =
+            failure.isOffline ? AppFailure.noInternetMessage : failure.message;
+        _loadingCatalogue = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _catalogueError = 'Could not load available data bundles.';
+        _loadingCatalogue = false;
+      });
+    }
   }
 
   AutoBuyFrequencyOption get _frequencyOption =>
@@ -180,81 +277,103 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
               ],
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  kPagePadding,
-                  8,
-                  kPagePadding,
-                  16,
-                ),
-                children: [
-                  _sectionTitle('Select Network'),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 110,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: MockData.networks.length,
-                      itemBuilder: (context, i) {
-                        final net = MockData.networks[i];
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: NetworkChip(
-                            network: net.name,
-                            color: net.bgColor,
-                            textColor: net.fgColor,
-                            abbreviation: net.abbreviation,
-                            isSelected: net.name == _network,
-                            onTap: () => setState(() => _network = net.name),
+              child: _loadingCatalogue
+                  ? const Center(child: CircularProgressIndicator())
+                  : _catalogueError != null
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(kPagePadding),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _catalogueError!,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                AppButton(
+                                  onPressed: _loadCatalogue,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _sectionTitle('Phone Number'),
-                  const SizedBox(height: 4),
-                  AppInput(
-                    controller: _phoneController,
-                    label: '',
-                    hint: 'Enter phone number',
-                    keyboardType: TextInputType.phone,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(11),
-                    ],
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 18),
-                  _sectionTitle('Select Data Bundle'),
-                  const SizedBox(height: 10),
-                  _buildTypeChips(),
-                  const SizedBox(height: 10),
-                  _buildPlanList(),
-                  const SizedBox(height: 18),
-                  _sectionTitle('How often?'),
-                  const SizedBox(height: 10),
-                  _buildFrequencyList(),
-                  if (_frequencyKey == 'custom') ...[
-                    const SizedBox(height: 12),
-                    _buildCustomControls(),
-                  ],
-                  if (resolved.unit == AutoBuyUnit.weeks) ...[
-                    const SizedBox(height: 14),
-                    _sectionTitle('Which days?'),
-                    const SizedBox(height: 8),
-                    _buildWeekdayPicker(),
-                  ],
-                  const SizedBox(height: 18),
-                  _sectionTitle('When should it run?'),
-                  const SizedBox(height: 10),
-                  _buildTimeRow(),
-                  const SizedBox(height: 10),
-                  _buildStartDateRow(),
-                  const SizedBox(height: 18),
-                  _buildSummaryCard(preview),
-                ],
-              ),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            kPagePadding,
+                            8,
+                            kPagePadding,
+                            16,
+                          ),
+                          children: [
+                            _sectionTitle('Select Network'),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 110,
+                              child: ListView.builder(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: _networks.length,
+                                itemBuilder: (context, i) {
+                                  final net = _networks[i];
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 10),
+                                    child: NetworkChip(
+                                      network: net.name,
+                                      color: net.bgColor,
+                                      textColor: net.fgColor,
+                                      abbreviation: net.abbreviation,
+                                      isSelected: net.name == _network,
+                                      onTap: () => _loadPlans(net.name),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            _sectionTitle('Phone Number'),
+                            const SizedBox(height: 4),
+                            AppInput(
+                              controller: _phoneController,
+                              label: '',
+                              hint: 'Enter phone number',
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(11),
+                              ],
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            const SizedBox(height: 18),
+                            _sectionTitle('Select Data Bundle'),
+                            const SizedBox(height: 10),
+                            _buildTypeChips(),
+                            const SizedBox(height: 10),
+                            _buildPlanList(),
+                            const SizedBox(height: 18),
+                            _sectionTitle('How often?'),
+                            const SizedBox(height: 10),
+                            _buildFrequencyList(),
+                            if (_frequencyKey == 'custom') ...[
+                              const SizedBox(height: 12),
+                              _buildCustomControls(),
+                            ],
+                            if (resolved.unit == AutoBuyUnit.weeks) ...[
+                              const SizedBox(height: 14),
+                              _sectionTitle('Which days?'),
+                              const SizedBox(height: 8),
+                              _buildWeekdayPicker(),
+                            ],
+                            const SizedBox(height: 18),
+                            _sectionTitle('When should it run?'),
+                            const SizedBox(height: 10),
+                            _buildTimeRow(),
+                            const SizedBox(height: 10),
+                            _buildStartDateRow(),
+                            const SizedBox(height: 18),
+                            _buildSummaryCard(preview),
+                          ],
+                        ),
             ),
             Container(
               padding: const EdgeInsets.all(kPagePadding),
@@ -315,13 +434,15 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
   }
 
   Widget _buildTypeChips() {
+    final types =
+        _plans.map((plan) => plan.type).whereType<String>().toSet().toList();
     return SizedBox(
       height: 44,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: MockData.dataTypes.keys.length,
+        itemCount: types.length,
         itemBuilder: (context, i) {
-          final typeName = MockData.dataTypes.keys.elementAt(i);
+          final typeName = types[i];
           final isSelected = typeName == _dataType;
           return Padding(
             padding: const EdgeInsets.only(right: 10),
@@ -366,8 +487,8 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
   }
 
   Widget _buildPlanList() {
-    final config = MockData.dataTypes[_dataType]!;
-    if (config.plans.isEmpty) {
+    final plans = _plans.where((plan) => plan.type == _dataType).toList();
+    if (plans.isEmpty) {
       return const Text(
         'No bundles available for this data type.',
         style: TextStyle(
@@ -379,7 +500,7 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
     }
 
     return Column(
-      children: config.plans.map((plan) {
+      children: plans.map((plan) {
         final isSelected = _plan?.gb == plan.gb && _plan?.days == plan.days;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -901,38 +1022,30 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
     final plan = _plan!;
 
     try {
-      if (_isEditing) {
-        await autoBuyRepository.update(
-          widget.existing!.id,
-          network: _network,
-          planType: _dataType,
-          planGb: plan.gb,
-          planDays: plan.days,
-          price: plan.price,
-          phone: _phoneController.text,
-          frequency: _frequencyKey,
-          interval: resolved.interval,
-          unit: resolved.unit,
-          daysOfWeek: _daysOfWeek.toList(),
-          timeOfDay: _timeOfDay,
-          startDate: _startDateString,
-        );
-      } else {
-        await autoBuyRepository.create(
-          network: _network,
-          planType: _dataType,
-          planGb: plan.gb,
-          planDays: plan.days,
-          price: plan.price,
-          phone: _phoneController.text,
-          frequency: _frequencyKey,
-          interval: resolved.interval,
-          unit: resolved.unit,
-          daysOfWeek: _daysOfWeek.toList(),
-          timeOfDay: _timeOfDay,
-          startDate: _startDateString,
-        );
+      final changes = <String, dynamic>{
+        'network': _network,
+        'planType': _dataType,
+        'planGb': plan.gb,
+        'planDays': plan.days,
+        'planId': plan.id,
+        'phone': _phoneController.text,
+        'frequency': _frequencyKey,
+        'interval': resolved.interval,
+        'unit': resolved.unit.key,
+        'daysOfWeek': _daysOfWeek.toList(),
+        'timeOfDay': _timeOfDay,
+        'timezone': kAutoBuyTimezone,
+        if (_startDateString != null) 'startDate': _startDateString,
+      };
+      final result = _isEditing
+          ? await _api.updateAutoBuySchedule(widget.existing!.id, changes)
+          : await _api.createAutoBuySchedule(changes);
+      if (result['success'] != true || result['schedule'] is! Map) {
+        throw const AppFailure.invalidResponse();
       }
+
+      final schedule = Map<String, dynamic>.from(result['schedule'] as Map);
+      AutoBuySchedule.fromJson(schedule);
 
       if (!mounted) return;
       await _showSuccess();
@@ -944,10 +1057,17 @@ class _AutoBuySetupScreenState extends State<AutoBuySetupScreen> {
             route.isFirst ||
             route.settings.name == AppRoutes.home,
       );
-    } catch (error) {
+    } on AppFailure catch (failure) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save the schedule: $error')),
+        SnackBar(content: Text(failure.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the schedule. Please try again.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

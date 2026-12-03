@@ -1,4 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_input.dart';
@@ -20,6 +22,7 @@ class _KycScreenState extends State<KycScreen> {
   final _idController = TextEditingController();
   bool _consent = false;
   bool _verifying = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -34,19 +37,36 @@ class _KycScreenState extends State<KycScreen> {
 
   void _handleVerify() async {
     setState(() => _verifying = true);
-    await Future.delayed(const Duration(milliseconds: 1400));
-    if (!mounted) return;
-    appStore.setKycVerified(true);
-    appStore.setKycId(_idController.text);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Verified. Your account number is ready.'),
-      ),
-    );
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else {
-      Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+    setState(() => _error = null);
+    try {
+      final result = await ApiService().verifyKycIdentity(
+        type: _selectedType,
+        id: _idController.text,
+      );
+      final user = result['user'];
+      if (result['success'] != true ||
+          user is! Map ||
+          user['kycVerified'] != true) {
+        throw const AppFailure.invalidResponse();
+      }
+      if (!mounted) return;
+      appStore.setKycVerified(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Identity verified successfully.')),
+      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Verification failed. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _verifying = false);
     }
   }
 
@@ -89,7 +109,8 @@ class _KycScreenState extends State<KycScreen> {
               const SizedBox(height: 26),
               const Text(
                 'Nigerian banking rules require a BVN or NIN to give you a funding account. '
-                'Choose either one. We send it to our partner for checking and do not keep the number.',
+                'Choose either one. Your ID is sent to our verification provider '
+                'and stored encrypted for account verification.',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -188,9 +209,20 @@ class _KycScreenState extends State<KycScreen> {
                 value: _consent,
                 onChanged: (v) => setState(() => _consent = v),
                 title:
-                    'I agree to DataNaija checking this number with NIBSS or NIMC to create my account.',
+                    'I consent to DataNaija securely sharing this number with its identity verification provider.',
               ),
               const SizedBox(height: 16),
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFF9B1C12),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               AppButton(
                 onPressed: _canVerify ? _handleVerify : null,
                 child: Text(_verifying ? 'Checking...' : 'Verify'),

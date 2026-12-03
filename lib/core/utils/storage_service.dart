@@ -1,8 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Thin wrapper over SharedPreferences for persisting demo-only frontend state:
-/// onboarding completion, theme accent selection, KYC status, and auth state.
-/// This is strictly local storage — no backend is involved.
+/// Thin wrapper over SharedPreferences for non-sensitive presentation state.
 ///
 /// Writes are safe to call before [init] (they are ignored), so a widget test
 /// or a screen that runs very early can never crash because storage is not
@@ -28,9 +26,7 @@ class StorageService {
 
   static const String _kOnboardingSeen = 'onboarding_seen';
   static const String _kThemeAccent = 'theme_accent';
-  static const String _kKycVerified = 'kyc_verified';
   static const String _kIsSignedIn = 'is_signed_in';
-  static const String _kFingerprintEnabled = 'fingerprint_enabled';
   static const String _kBalanceHidden = 'balance_hidden';
 
   // ── Onboarding ──────────────────────────────────────────────────────
@@ -53,13 +49,6 @@ class StorageService {
 
   // ── KYC ─────────────────────────────────────────────────────────────
 
-  static bool get kycVerified => _p.getBool(_kKycVerified) ?? false;
-  static Future<void> setKycVerified(bool value) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    await prefs.setBool(_kKycVerified, value);
-  }
-
   // ── Auth ────────────────────────────────────────────────────────────
 
   static bool get isSignedIn => _p.getBool(_kIsSignedIn) ?? false;
@@ -70,14 +59,6 @@ class StorageService {
   }
 
   // ── Fingerprint ─────────────────────────────────────────────────────
-
-  static bool get fingerprintEnabled =>
-      _p.getBool(_kFingerprintEnabled) ?? false;
-  static Future<void> setFingerprintEnabled(bool value) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    await prefs.setBool(_kFingerprintEnabled, value);
-  }
 
   // ── Balance visibility ──────────────────────────────────────────────
 
@@ -103,5 +84,11 @@ class StorageService {
     final prefs = _prefs;
     if (prefs == null) return;
     await prefs.setString(key, value);
+  }
+
+  static Future<void> remove(String key) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.remove(key);
   }
 }

@@ -61,6 +61,7 @@ Future<http.StreamedResponse> _testTransactions(Uri uri) async {
                 'id': 'test-customer-1',
                 'fullName': 'Amina Okafor',
                 'kycVerified': false,
+                'pinSet': false,
               },
             }),
           ),
@@ -269,7 +270,7 @@ Widget testApp({Widget? home}) {
           AppRoutes.onboarding: (_) => const OnboardingScreen(),
           AppRoutes.signIn: (_) => const SignInScreen(),
           AppRoutes.signUp: (_) => const SignUpScreen(),
-          AppRoutes.home: (_) => const HomeScreen(),
+          AppRoutes.home: (_) => HomeScreen(apiService: testApi),
           AppRoutes.buyData: (_) => const BuyDataScreen(),
           AppRoutes.servicePurchase: (context) => ServicePurchaseScreen(
                 kind: ModalRoute.of(context)?.settings.arguments

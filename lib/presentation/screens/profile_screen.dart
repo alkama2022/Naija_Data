@@ -1,4 +1,5 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/auth_service.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
@@ -19,6 +20,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _fullName = '';
   String _email = '';
   String _phone = '';
+  bool _loadingProfile = true;
+  String? _profileError;
 
   @override
   void initState() {
@@ -27,28 +30,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
-    final saved = await AuthService.getUser();
-    if (saved != null && mounted) {
-      setState(() {
-        _fullName = saved['fullName']?.toString() ?? '';
-        _email = saved['email']?.toString() ?? '';
-        _phone = saved['phone']?.toString() ?? '';
-      });
-    }
     try {
       final profile = await ApiService().getCurrentUser();
       final user = profile['user'];
-      if (user is Map && mounted) {
-        final userMap = Map<String, dynamic>.from(user);
-        await AuthService.saveUser(userMap);
+      if (user is! Map) throw const AppFailure.invalidResponse();
+      final userMap = Map<String, dynamic>.from(user);
+      await AuthService.saveUser(userMap);
+      if (mounted) {
         setState(() {
           _fullName = userMap['fullName']?.toString() ?? '';
           _email = userMap['email']?.toString() ?? '';
           _phone = userMap['phone']?.toString() ?? '';
+          _profileError = null;
+          _loadingProfile = false;
+        });
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _profileError = failure.message;
+          _loadingProfile = false;
         });
       }
     } catch (_) {
-      // The saved profile remains available when the backend is unavailable.
+      if (mounted) {
+        setState(() {
+          _profileError = 'Could not load your profile. Please retry.';
+          _loadingProfile = false;
+        });
+      }
     }
   }
 
@@ -59,9 +69,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : _fullName.trim().split(RegExp(r'\s+')).take(2).map((part) {
             return part.isEmpty ? '' : part.substring(0, 1).toUpperCase();
           }).join();
-    final displayName = _fullName.trim().isEmpty
-        ? (_phone.isEmpty ? 'DataNaija Customer' : _phone)
-        : _fullName;
+    final displayName = _loadingProfile
+        ? 'Loading profile...'
+        : _fullName.trim().isEmpty
+            ? (_phone.isEmpty ? 'DataNaija Customer' : _phone)
+            : _fullName;
     final displayEmail = _email.isEmpty ? _phone : _email;
     return Scaffold(
       backgroundColor: kBackground,
@@ -96,6 +108,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               const SizedBox(height: 16),
+              if (_profileError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      Text(
+                        _profileError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFF9B1C12)),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _loadingProfile = true);
+                          _loadProfile();
+                        },
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
@@ -188,8 +220,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         applicationIcon: const AppLogo(size: 48),
                         children: const [
                           Text(
-                            'Nigerian VTU mobile app frontend (design reference implementation). '
-                            'Nigerian VTU digital payment application.',
+                            'DataNaija provides authenticated data purchase and wallet services.',
                           ),
                         ],
                       );
@@ -202,14 +233,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding: const EdgeInsets.all(kPagePadding),
                 child: OutlinedButton(
                   onPressed: () async {
-                    appStore.setSignedIn(false);
                     final navigator = Navigator.of(context);
+                    String? signOutWarning;
                     try {
                       await ApiService().logout();
+                    } on AppFailure catch (failure) {
+                      signOutWarning = failure.message;
                     } catch (_) {
+                      signOutWarning =
+                          'Signed out on this device. The server could not be reached.';
+                    } finally {
                       await AuthService.clearAuth();
+                      appStore.clearCustomerData();
+                      await appRepository.clearCustomerData();
+                      await autoBuyRepository.clearCustomerData();
                     }
                     if (!context.mounted) return;
+                    if (signOutWarning != null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(signOutWarning)),
+                      );
+                    }
                     navigator.pushNamedAndRemoveUntil(
                         AppRoutes.signIn, (route) => false);
                   },

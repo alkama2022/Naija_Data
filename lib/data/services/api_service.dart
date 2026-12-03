@@ -88,7 +88,7 @@ class ApiService {
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
       return <String, dynamic>{'data': decoded};
     } on FormatException {
-      return const <String, dynamic>{};
+      throw const AppFailure.invalidResponse();
     }
   }
 
@@ -249,6 +249,168 @@ class ApiService {
     );
   }
 
+  Future<Map<String, dynamic>> updateProfile({
+    String? fullName,
+    String? email,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.patch(
+        Uri.parse('${AppConfig.apiUrl}/auth/profile'),
+        headers: headers,
+        body: jsonEncode({
+          if (fullName != null) 'fullName': fullName,
+          if (email != null) 'email': email,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Failed to update profile',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> requestPasswordReset(String phone) async {
+    final headers = await _getHeaders(includeAuth: false);
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/auth/password/forgot'),
+        headers: headers,
+        body: jsonEncode({'phone': phone}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not request a password reset',
+    );
+  }
+
+  Future<Map<String, dynamic>> resetPassword({
+    required String phone,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final headers = await _getHeaders(includeAuth: false);
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/auth/password/reset'),
+        headers: headers,
+        body: jsonEncode({
+          'phone': phone,
+          'otp': otp,
+          'newPassword': newPassword,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not reset your password',
+    );
+  }
+
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/auth/password'),
+        headers: headers,
+        body: jsonEncode({
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not change your password',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> setTransactionPin({
+    required String pin,
+    String? currentPin,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/auth/pin'),
+        headers: headers,
+        body: jsonEncode({
+          'pin': pin,
+          if (currentPin != null) 'currentPin': currentPin,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not set transaction PIN',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> clearTransactionPin({
+    required String currentPin,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.delete(
+        Uri.parse('${AppConfig.apiUrl}/auth/pin'),
+        headers: headers,
+        body: jsonEncode({'currentPin': currentPin}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not remove transaction PIN',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> verifyKycIdentity({
+    required String type,
+    required String id,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/kyc/verify'),
+        headers: headers,
+        body: jsonEncode({'type': type, 'id': id}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Identity verification failed',
+      authenticated: true,
+    );
+  }
+
   Future<void> logout() async {
     final headers = await _getHeaders();
     try {
@@ -288,6 +450,96 @@ class ApiService {
     return schedules;
   }
 
+  Future<Map<String, dynamic>> getAutoBuySchedule(String id) {
+    return _getObject(
+      Uri.parse('${AppConfig.apiUrl}/auto-buy/$id'),
+      failureMessage: 'Failed to load Auto-Buy schedule',
+    );
+  }
+
+  Future<Map<String, dynamic>> createAutoBuySchedule(
+    Map<String, dynamic> schedule,
+  ) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/auto-buy'),
+        headers: headers,
+        body: jsonEncode(schedule),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not create Auto-Buy schedule',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateAutoBuySchedule(
+    String id,
+    Map<String, dynamic> changes,
+  ) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.patch(
+        Uri.parse('${AppConfig.apiUrl}/auto-buy/$id'),
+        headers: headers,
+        body: jsonEncode(changes),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not update Auto-Buy schedule',
+      authenticated: true,
+    );
+  }
+
+  Future<void> deleteAutoBuySchedule(String id) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.delete(
+        Uri.parse('${AppConfig.apiUrl}/auto-buy/$id'),
+        headers: headers,
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not delete Auto-Buy schedule',
+      authenticated: true,
+    );
+  }
+
+  Future<List<dynamic>> getAutoBuyExecutions(String scheduleId) async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/auto-buy/$scheduleId/executions'),
+      failureMessage: 'Failed to load Auto-Buy history',
+    );
+    final executions = data['data'];
+    if (executions is! List) throw const AppFailure.invalidResponse();
+    return executions;
+  }
+
+  Future<List<dynamic>> getNotifications({String filter = 'All'}) async {
+    final uri = Uri.parse('${AppConfig.apiUrl}/notifications')
+        .replace(queryParameters: {'filter': filter});
+    final data = await _getObject(
+      uri,
+      failureMessage: 'Failed to load notifications',
+    );
+    final notifications = data['data'];
+    if (notifications is! List) throw const AppFailure.invalidResponse();
+    return notifications;
+  }
+
   Future<Map<String, dynamic>> purchaseDataBundle({
     required String network,
     required String type,
@@ -295,10 +547,14 @@ class ApiService {
     required String phone,
     String? planId,
     String? idempotencyKey,
+    String? transactionPin,
   }) async {
     final headers = await _getHeaders();
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       headers['Idempotency-Key'] = idempotencyKey;
+    }
+    if (transactionPin != null && transactionPin.isNotEmpty) {
+      headers['X-Transaction-Pin'] = transactionPin;
     }
     final response = await _send(
       () => _client.post(
@@ -400,7 +656,8 @@ class ApiService {
       failureMessage: 'Failed to get transactions',
     );
     final transactions = data['data'];
-    return transactions is List ? transactions : const <dynamic>[];
+    if (transactions is! List) throw const AppFailure.invalidResponse();
+    return transactions;
   }
 
   /// Returns a single transaction by id.
@@ -455,7 +712,8 @@ class ApiService {
       failureMessage: 'Failed to load reports',
     );
     final reports = data['data'];
-    return reports is List ? reports : const <dynamic>[];
+    if (reports is! List) throw const AppFailure.invalidResponse();
+    return reports;
   }
 
   Future<List<dynamic>> getNetworks() async {
@@ -465,7 +723,8 @@ class ApiService {
       failureMessage: 'Failed to get networks',
     );
     final networks = data['data'];
-    return networks is List ? networks : const <dynamic>[];
+    if (networks is! List) throw const AppFailure.invalidResponse();
+    return networks;
   }
 
   Future<List<dynamic>> getDataPlans(String network, {String? type}) async {
@@ -481,7 +740,8 @@ class ApiService {
       failureMessage: 'Failed to get plans',
     );
     final plans = data['data'];
-    return plans is List ? plans : const <dynamic>[];
+    if (plans is! List) throw const AppFailure.invalidResponse();
+    return plans;
   }
 
   void dispose() {

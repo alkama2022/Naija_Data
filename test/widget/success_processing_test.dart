@@ -1,8 +1,11 @@
 // Tests for the processing and success screens.
 //
-// The Processing screen runs a 1.6s timer and a spin animation, so this
-// file drives it with explicit pumps instead of pumpAndSettle.
+// Processing uses a continuous spinner, so this file drives it with explicit
+// pumps instead of pumpAndSettle.
 
+import 'dart:async';
+
+import 'package:data_naija_app/data/models/transaction.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/screens/review_purchase_screen.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
@@ -43,12 +46,13 @@ void main() {
     WidgetTester tester,
     String route, {
     bool settleAfter = true,
+    Object? arguments,
   }) async {
     const key = ValueKey('start');
     await tester.pumpWidget(testApp(home: const SizedBox(key: key)));
     await settle(tester);
     final context = tester.element(find.byKey(key));
-    Navigator.of(context).pushNamed(route);
+    Navigator.of(context).pushNamed(route, arguments: arguments);
     if (settleAfter) {
       await settle(tester);
     } else {
@@ -61,33 +65,85 @@ void main() {
     testWidgets('shows the spinner while the purchase is running',
         (tester) async {
       appStore.setPhone('08012345678');
-      await startAt(tester, AppRoutes.processing, settleAfter: false);
+      appStore.setPurchaseIdempotencyKey('spinner-test');
+      final response = Completer<http.Response>();
+      ApiService.setInstanceForTesting(
+        ApiService.withClient(
+          MockClient((_) => response.future),
+          connectivity: ConnectivityService(probe: () async => true),
+        ),
+      );
+      await startAt(
+        tester,
+        AppRoutes.processing,
+        settleAfter: false,
+        arguments: {'idempotencyKey': 'spinner-test'},
+      );
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Processing...'), findsOneWidget);
 
-      // Let the timer fire and the navigation settle.
-      await tester.pump(const Duration(milliseconds: 1700));
+      response.complete(http.Response(
+        '{"success":true,"pending":false,"newBalance":4700,"transaction":{"id":"test-tx","title":"Data Purchase","subtitle":"MTN 1GB - 30 Days","amount":-300,"status":"Successful","phone":"08012345678","ref":"DN-TEST","typeKey":"d"}}',
+        200,
+      ));
+      await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
     });
 
     testWidgets('a successful purchase records a transaction and shows it',
         (tester) async {
       appStore.setPhone('08012345678');
+      appStore.setPurchaseIdempotencyKey('successful-test');
       final balanceBefore = appRepository.balance;
 
-      await startAt(tester, AppRoutes.processing, settleAfter: false);
-      await tester.pump(const Duration(milliseconds: 1700));
+      await startAt(
+        tester,
+        AppRoutes.processing,
+        settleAfter: false,
+        arguments: {'idempotencyKey': 'successful-test'},
+      );
+      await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
 
       expect(find.text('Purchase Successful'), findsOneWidget);
       expect(appRepository.balance, lessThan(balanceBefore));
       expect(appRepository.lastTransaction?.title, 'Data Purchase');
+      expect(appStore.purchaseIdempotencyKey, isNull);
+    });
+
+    testWidgets('a 200 failed transaction never shows the success receipt',
+        (tester) async {
+      appStore.setPhone('08012345678');
+      appStore.setPurchaseIdempotencyKey('failed-status-test');
+      ApiService.setInstanceForTesting(
+        ApiService.withClient(
+          MockClient((_) async => http.Response(
+                '{"success":false,"pending":false,"newBalance":5000,"transaction":{"id":"failed-tx","title":"Data Purchase","subtitle":"MTN 1GB - 30 Days","amount":-300,"status":"Failed","phone":"08012345678","ref":"DN-FAILED","typeKey":"d"}}',
+                200,
+              )),
+          connectivity: ConnectivityService(probe: () async => true),
+        ),
+      );
+
+      await startAt(
+        tester,
+        AppRoutes.processing,
+        settleAfter: false,
+        arguments: {'idempotencyKey': 'failed-status-test'},
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await settle(tester);
+
+      expect(find.text('Purchase Successful'), findsNothing);
+      expect(find.text('Transaction Details'), findsOneWidget);
+      expect(find.text('Failed'), findsOneWidget);
     });
 
     testWidgets('an unaffordable purchase goes back to the review screen',
         (tester) async {
       appStore.setPhone('08012345678');
+      appStore.setPurchaseIdempotencyKey('failed-test');
       appRepository.setBalance(0);
       ApiService.setInstanceForTesting(
         ApiService.withClient(
@@ -99,8 +155,13 @@ void main() {
         ),
       );
 
-      await startAt(tester, AppRoutes.processing, settleAfter: false);
-      await tester.pump(const Duration(milliseconds: 1700));
+      await startAt(
+        tester,
+        AppRoutes.processing,
+        settleAfter: false,
+        arguments: {'idempotencyKey': 'failed-test'},
+      );
+      await tester.pump(const Duration(milliseconds: 400));
       await settle(tester);
 
       // It must not have recorded a purchase.
@@ -112,7 +173,21 @@ void main() {
   group('success', () {
     testWidgets('shows the receipt and the two follow-up actions',
         (tester) async {
-      await startAt(tester, AppRoutes.success);
+      await startAt(
+        tester,
+        AppRoutes.success,
+        arguments: const TransactionModel(
+          id: 1,
+          title: 'Data Purchase',
+          subtitle: 'MTN 1GB - 30 Days',
+          date: '2025-04-25T14:15:00.000Z',
+          amount: -300,
+          status: 'Successful',
+          phone: '08012345678',
+          ref: 'DN-TEST',
+          typeKey: 'd',
+        ),
+      );
 
       expect(find.text('Purchase Successful'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);

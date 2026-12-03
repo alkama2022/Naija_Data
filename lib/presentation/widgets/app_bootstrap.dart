@@ -14,9 +14,8 @@ enum _BootstrapStatus { loading, offline, failed, ready }
 
 /// Starts the app with a visible loading state instead of a blank screen.
 ///
-/// The work that used to run before `runApp` (storage, restored session,
-/// local repositories and the Auto-Buy catch-up) now happens here. While it
-/// runs the customer sees "Loading..." with an animated spinner.
+/// Restores local preferences and validates the server session before showing
+/// authenticated screens.
 class AppBootstrap extends StatefulWidget {
   const AppBootstrap({
     super.key,
@@ -72,8 +71,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           await StorageService.init();
           await AuthService.init();
           appStore.restore();
-          await appRepository.load();
-          await autoBuyRepository.load();
+          await _clearCustomerData();
         }
         _localReady = true;
       }
@@ -96,43 +94,32 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (token != null && token.isNotEmpty) {
         try {
           await ApiService().verifySession();
-          try {
-            final profile = await ApiService().getCurrentUser();
-            final user = profile['user'];
-            if (user is Map) {
-              final userMap = Map<String, dynamic>.from(user);
-              appStore.setKycVerified(userMap['kycVerified'] == true);
-              appStore.setFingerprintEnabled(
-                userMap['fingerprintEnabled'] == true,
-              );
-              appStore.setBalanceHidden(userMap['balanceHidden'] == true);
-              appRepository.syncBackendWalletAndTransaction(
-                newBalance: (userMap['balance'] as num?)?.toInt(),
-              );
-              await AuthService.saveUser(userMap);
-              appStore.setSignedIn(true);
-            }
-          } catch (_) {
-            // Profile loading is additive. A deployment that predates /auth/me
-            // can still validate the session and continue.
-            appStore.setSignedIn(true);
+          final profile = await ApiService().getCurrentUser();
+          final user = profile['user'];
+          if (user is! Map) {
+            throw const AppFailure.invalidResponse();
           }
+          final userMap = Map<String, dynamic>.from(user);
+          appStore.setKycVerified(userMap['kycVerified'] == true);
+          appStore.setFingerprintEnabled(
+            userMap['fingerprintEnabled'] == true,
+          );
+          appStore.setBalanceHidden(userMap['balanceHidden'] == true);
+          appRepository.syncBackendWalletAndTransaction(
+            newBalance: (userMap['balance'] as num?)?.toInt(),
+          );
+          await AuthService.saveUser(userMap);
+          appStore.setSignedIn(true);
         } on AppFailure catch (failure) {
           if (failure.isUnauthorized) {
             await AuthService.clearAuth();
-            appStore.setSignedIn(false);
+            await _clearCustomerData();
           } else {
             rethrow;
           }
         }
-      }
-
-      // Catch up on automatic purchases that came due while the app was
-      // closed. A failure here must never stop the app from starting.
-      try {
-        await autoBuyRepository.runDueSchedules();
-      } catch (_) {
-        // The rules stay in storage and will be retried on the next run.
+      } else {
+        appStore.setSignedIn(false);
       }
 
       if (mounted) {
@@ -159,6 +146,12 @@ class _AppBootstrapState extends State<AppBootstrap> {
       _starting = false;
       _retrying = false;
     }
+  }
+
+  Future<void> _clearCustomerData() async {
+    appStore.clearCustomerData();
+    await appRepository.clearCustomerData();
+    await autoBuyRepository.clearCustomerData();
   }
 
   @override

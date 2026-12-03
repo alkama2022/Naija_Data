@@ -56,7 +56,6 @@ class AppStore extends ChangeNotifier {
   void setKycVerified(bool value) {
     if (_kycVerified == value) return;
     _kycVerified = value;
-    unawaited(StorageService.setKycVerified(value));
     notifyListeners();
   }
 
@@ -68,7 +67,6 @@ class AppStore extends ChangeNotifier {
   void setFingerprintEnabled(bool value) {
     if (_fingerprintEnabled == value) return;
     _fingerprintEnabled = value;
-    unawaited(StorageService.setFingerprintEnabled(value));
     notifyListeners();
   }
 
@@ -114,8 +112,8 @@ class AppStore extends ChangeNotifier {
   void restore() {
     _onboardingSeen = StorageService.onboardingSeen;
     _isSignedIn = StorageService.isSignedIn;
-    _kycVerified = StorageService.kycVerified;
-    _fingerprintEnabled = StorageService.fingerprintEnabled;
+    _kycVerified = false;
+    _fingerprintEnabled = false;
     _balanceHidden = StorageService.balanceHidden;
     _accentIndex = _indexForHex(StorageService.themeAccent);
     accentIndexNotifier.value = _accentIndex;
@@ -150,6 +148,7 @@ class AppStore extends ChangeNotifier {
     _selectedDays = '30 Days';
     _selectedPrice = 300;
     _selectedPlanId = null;
+    _purchaseIdempotencyKey = null;
     _fundAmount = '1000';
     _paymentMethod = 'Card Payment';
     _obscurePassword = true;
@@ -164,6 +163,7 @@ class AppStore extends ChangeNotifier {
   void setSelectedNetwork(String network) {
     if (_selectedNetwork == network) return;
     _selectedNetwork = network;
+    _purchaseIdempotencyKey = null;
     notifyListeners();
   }
 
@@ -173,6 +173,7 @@ class AppStore extends ChangeNotifier {
   void setPhone(String value) {
     if (_phone == value) return;
     _phone = value;
+    _purchaseIdempotencyKey = null;
     notifyListeners();
   }
 
@@ -182,6 +183,7 @@ class AppStore extends ChangeNotifier {
   void setDataType(String type) {
     if (_dataType == type) return;
     _dataType = type;
+    _purchaseIdempotencyKey = null;
     notifyListeners();
   }
 
@@ -197,6 +199,13 @@ class AppStore extends ChangeNotifier {
   String? _selectedPlanId;
   String? get selectedPlanId => _selectedPlanId;
 
+  String? _purchaseIdempotencyKey;
+  String? get purchaseIdempotencyKey => _purchaseIdempotencyKey;
+
+  void setPurchaseIdempotencyKey(String? value) {
+    _purchaseIdempotencyKey = value;
+  }
+
   void selectPlan(String gb, String days, int price, {String? planId}) {
     if (_selectedGb == gb &&
         _selectedDays == days &&
@@ -208,12 +217,14 @@ class AppStore extends ChangeNotifier {
     _selectedDays = days;
     _selectedPrice = price;
     _selectedPlanId = planId;
+    _purchaseIdempotencyKey = null;
     notifyListeners();
   }
 
   void setSelectedPlanId(String? planId) {
     if (_selectedPlanId == planId) return;
     _selectedPlanId = planId;
+    _purchaseIdempotencyKey = null;
     notifyListeners();
   }
 
@@ -255,6 +266,20 @@ class AppStore extends ChangeNotifier {
   void setKycId(String value) {
     if (_kycId == value) return;
     _kycId = value;
+    notifyListeners();
+  }
+
+  void clearCustomerData() {
+    _isSignedIn = false;
+    _kycVerified = false;
+    _fingerprintEnabled = false;
+    _balanceHidden = false;
+    _kycId = '';
+    _phone = '';
+    _selectedPlanId = null;
+    _purchaseIdempotencyKey = null;
+    unawaited(StorageService.setSignedIn(false));
+    unawaited(StorageService.setBalanceHidden(false));
     notifyListeners();
   }
 }

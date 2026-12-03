@@ -3,10 +3,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/connectivity_service.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers.dart';
@@ -93,6 +95,18 @@ void main() {
       expect(seenUri!.queryParameters['status'], 'Failed');
       expect(seenUri!.queryParameters['q'], 'airtime');
     });
+
+    test('rejects a successful response with a non-list body', () async {
+      final api = ApiService.withClient(
+        _StubHttpClient((uri) async => _json({'unexpected': true}, 200)),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      await expectLater(
+        api.getTransactions(),
+        throwsA(isA<AppFailure>()),
+      );
+    });
   });
 
   group('catalogue API responses', () {
@@ -150,6 +164,30 @@ void main() {
   });
 
   group('ApiService.purchaseDataBundle', () {
+    test('sends the idempotency key and transaction PIN securely in headers',
+        () async {
+      final api = ApiService.withClient(
+        MockClient((request) async {
+          expect(request.headers['Idempotency-Key'], 'request-once');
+          expect(request.headers['X-Transaction-Pin'], '1234');
+          expect(request.body, contains('"phone":"08012345678"'));
+          return http.Response(
+            '{"transaction":{"status":"Successful"}}',
+            200,
+          );
+        }),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      await api.purchaseDataBundle(
+        network: 'MTN',
+        type: '1GB - 30 Days',
+        phone: '08012345678',
+        idempotencyKey: 'request-once',
+        transactionPin: '1234',
+      );
+    });
+
     test('accepts a pending 202 response', () async {
       final api = ApiService.withClient(
         _StubHttpClient((uri) async => _json(

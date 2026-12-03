@@ -8,10 +8,7 @@ import 'package:data_naija_app/data/models/referral.dart';
 import 'package:data_naija_app/data/models/transaction.dart';
 import 'package:flutter/foundation.dart';
 
-/// Local data repository — the single source of truth for frontend state.
-///
-/// In production this would be backed by a remote API. For now it wraps
-/// MockData and provides methods that simulate backend behavior.
+/// In-memory view state for wallet-related screens.
 ///
 /// It is a [ChangeNotifier] so screens react to a purchase or a wallet
 /// funding without having to rebuild the whole application.
@@ -42,8 +39,7 @@ class AppRepository extends ChangeNotifier {
       List.unmodifiable(_notifications);
   List<ReferralFriend> get friends => MockData.friends;
 
-  /// Reconciles authoritative backend purchase data into local UI state.
-  /// This never decides whether a provider-delivered purchase succeeded.
+  /// Reconciles backend-confirmed data into in-memory UI state.
   void syncBackendWalletAndTransaction({
     int? newBalance,
     TransactionModel? transaction,
@@ -59,7 +55,7 @@ class AppRepository extends ChangeNotifier {
       }
       _lastTransaction = transaction;
     }
-    _commit();
+    notifyListeners();
   }
 
   // ── Persistence ─────────────────────────────────────────────────────
@@ -336,6 +332,17 @@ class AppRepository extends ChangeNotifier {
     _notifications
       ..clear()
       ..addAll(MockData.notifications);
+    notifyListeners();
+  }
+
+  Future<void> clearCustomerData() async {
+    _balance = 0;
+    _referralBonus = 0;
+    _lastTransaction = null;
+    _lastTransactionId = 0;
+    _transactions.clear();
+    _notifications.clear();
+    await StorageService.remove(_storageKey);
     notifyListeners();
   }
 

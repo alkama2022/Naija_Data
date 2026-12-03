@@ -5,7 +5,6 @@ import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
-import 'dart:math';
 
 /// Processing screen — spinner while purchase is being processed.
 class ProcessingScreen extends StatefulWidget {
@@ -20,8 +19,10 @@ class ProcessingScreen extends StatefulWidget {
 class _ProcessingScreenState extends State<ProcessingScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final String _idempotencyKey;
+  String? _idempotencyKey;
+  String? _transactionPin;
   bool _started = false;
+  bool _submissionScheduled = false;
 
   @override
   void initState() {
@@ -30,23 +31,42 @@ class _ProcessingScreenState extends State<ProcessingScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat();
-    final random = Random.secure();
-    _idempotencyKey =
-        'purchase-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 32)}';
-    _submit();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_submissionScheduled) return;
+    _submissionScheduled = true;
+    final arguments = ModalRoute.of(context)?.settings.arguments;
+    if (arguments is Map) {
+      final idempotencyKey = arguments['idempotencyKey'];
+      final transactionPin = arguments['transactionPin'];
+      if (idempotencyKey is String) _idempotencyKey = idempotencyKey;
+      if (transactionPin is String) _transactionPin = transactionPin;
+    }
+    _idempotencyKey ??= appStore.purchaseIdempotencyKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _submit();
+    });
   }
 
   Future<void> _submit() async {
     if (_started) return;
     _started = true;
     try {
+      final idempotencyKey = _idempotencyKey;
+      if (idempotencyKey == null || idempotencyKey.isEmpty) {
+        throw const AppFailure.invalidResponse();
+      }
       final data = await (widget.apiService ?? ApiService()).purchaseDataBundle(
         network: appStore.selectedNetwork,
         type: '${appStore.selectedGb} - ${appStore.selectedDays}',
         dataType: appStore.dataType,
         planId: appStore.selectedPlanId,
         phone: appStore.phone,
-        idempotencyKey: _idempotencyKey,
+        idempotencyKey: idempotencyKey,
+        transactionPin: _transactionPin,
       );
       if (!mounted) return;
 
@@ -62,13 +82,26 @@ class _ProcessingScreenState extends State<ProcessingScreen>
         transaction: tx,
       );
 
-      if (data['pending'] == true) {
+      if (data['pending'] == true || tx.status == 'Pending') {
+        appStore.setPurchaseIdempotencyKey(null);
         Navigator.of(context).pushReplacementNamed(
           AppRoutes.transactionDetail,
           arguments: tx,
         );
         return;
       }
+      if (tx.status == 'Failed') {
+        appStore.setPurchaseIdempotencyKey(null);
+        Navigator.of(context).pushReplacementNamed(
+          AppRoutes.transactionDetail,
+          arguments: tx,
+        );
+        return;
+      }
+      if (tx.status != 'Successful') {
+        throw const AppFailure.invalidResponse();
+      }
+      appStore.setPurchaseIdempotencyKey(null);
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.success,
         arguments: tx,

@@ -44,4 +44,15 @@ class NotificationModel {
       isRead: json['isRead'] as bool? ?? false,
     );
   }
+
+  factory NotificationModel.fromBackend(Map<String, dynamic> json) {
+    final title = json['title'] as String? ?? '';
+    return NotificationModel(
+      title: title,
+      body: json['body'] as String? ?? '',
+      date: json['date']?.toString() ?? '',
+      letter: title.isEmpty ? 'D' : title.substring(0, 1).toUpperCase(),
+      isRead: json['isRead'] as bool? ?? false,
+    );
+  }
 }

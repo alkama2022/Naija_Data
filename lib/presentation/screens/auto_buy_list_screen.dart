@@ -1,10 +1,10 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/data/models/auto_buy_schedule.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_logo.dart';
-import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
-import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:data_naija_app/presentation/widgets/auto_buy_card.dart';
 import 'package:flutter/material.dart';
 
@@ -19,33 +19,54 @@ class AutoBuyListScreen extends StatefulWidget {
   State<AutoBuyListScreen> createState() => _AutoBuyListScreenState();
 }
 
-class _AutoBuyListScreenState extends State<AutoBuyListScreen>
-    with AppStateListener<AutoBuyListScreen> {
+class _AutoBuyListScreenState extends State<AutoBuyListScreen> {
+  final ApiService _api = ApiService();
+  List<AutoBuySchedule> _schedules = const [];
+  bool _loading = true;
+  String? _error;
+
   @override
   void initState() {
     super.initState();
-    // Pick up anything that ran while the app was closed. Deferred by a
-    // frame so the repository's notification never lands in the middle of
-    // this screen's first build.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _runDueSchedules();
-    });
+    _load();
   }
 
-  Future<void> _runDueSchedules() async {
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      await autoBuyRepository.load();
-      final executed = await autoBuyRepository.runDueSchedules();
-      if (executed.isNotEmpty && mounted) setState(() {});
+      final schedules = (await _api.getAutoBuySchedules())
+          .map(
+            (row) => AutoBuySchedule.fromJson(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _schedules = schedules;
+        _loading = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _error =
+            failure.isOffline ? AppFailure.noInternetMessage : failure.message;
+        _loading = false;
+      });
     } catch (_) {
-      // A failed catch-up must never block the screen.
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not load Auto-Buy schedules. Please try again.';
+        _loading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final schedules = autoBuyRepository.schedules;
-
     return Scaffold(
       backgroundColor: kHomeBackground,
       body: SafeArea(
@@ -90,25 +111,49 @@ class _AutoBuyListScreenState extends State<AutoBuyListScreen>
             ),
             const SizedBox(height: 14),
             Expanded(
-              child: schedules.isEmpty
-                  ? _emptyState()
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: kPagePadding,
-                      ),
-                      itemCount: schedules.length,
-                      itemBuilder: (context, i) {
-                        final schedule = schedules[i];
-                        return AutoBuyCard(
-                          schedule: schedule,
-                          onTap: () => _openDetail(schedule),
-                          onPause: () => _toggle(schedule, pause: true),
-                          onResume: () => _toggle(schedule, pause: false),
-                          onEdit: () => _edit(schedule),
-                          onDelete: () => _confirmDelete(schedule),
-                        );
-                      },
-                    ),
+              child: _loading && _schedules.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(kPagePadding),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_error!, textAlign: TextAlign.center),
+                                const SizedBox(height: 16),
+                                AppButton(
+                                  onPressed: _load,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : _schedules.isEmpty
+                          ? _emptyState()
+                          : RefreshIndicator(
+                              onRefresh: _load,
+                              child: ListView.builder(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: kPagePadding,
+                                ),
+                                itemCount: _schedules.length,
+                                itemBuilder: (context, i) {
+                                  final schedule = _schedules[i];
+                                  return AutoBuyCard(
+                                    schedule: schedule,
+                                    onTap: () => _openDetail(schedule),
+                                    onPause: () =>
+                                        _toggle(schedule, pause: true),
+                                    onResume: () =>
+                                        _toggle(schedule, pause: false),
+                                    onEdit: () => _edit(schedule),
+                                    onDelete: () => _confirmDelete(schedule),
+                                  );
+                                },
+                              ),
+                            ),
             ),
           ],
         ),
@@ -181,22 +226,55 @@ class _AutoBuyListScreenState extends State<AutoBuyListScreen>
     AutoBuySchedule schedule, {
     required bool pause,
   }) async {
-    await autoBuyRepository.setStatus(
-      schedule.id,
-      pause ? 'Paused' : 'Active',
-    );
-    if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          pause
-              ? 'Auto-Buy paused.'
-              : 'Auto-Buy resumed. Next purchase: '
-                  '${schedule.nextRunLabel}',
+    if (!pause) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Resume Auto-Buy?'),
+          content: const Text(
+            'This will authorise future automatic purchases from your wallet '
+            'on the saved schedule.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Resume'),
+            ),
+          ],
         ),
-      ),
-    );
+      );
+      if (confirmed != true) return;
+    }
+
+    try {
+      await _api.updateAutoBuySchedule(schedule.id, {
+        'status': pause ? 'Paused' : 'Active',
+        if (!pause) 'consent': true,
+      });
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(pause ? 'Auto-Buy paused.' : 'Auto-Buy resumed.'),
+        ),
+      );
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update Auto-Buy.')),
+        );
+      }
+    }
   }
 
   Future<void> _confirmDelete(AutoBuySchedule schedule) async {
@@ -241,8 +319,21 @@ class _AutoBuyListScreenState extends State<AutoBuyListScreen>
     );
 
     if (confirmed != true) return;
-    await autoBuyRepository.delete(schedule.id);
-    if (!mounted) return;
-    setState(() {});
+    try {
+      await _api.deleteAutoBuySchedule(schedule.id);
+      await _load();
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not delete Auto-Buy.')),
+        );
+      }
+    }
   }
 }

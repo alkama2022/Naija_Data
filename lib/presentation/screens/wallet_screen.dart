@@ -1,6 +1,5 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/data/models/transaction.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
@@ -11,7 +10,6 @@ import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:data_naija_app/presentation/widgets/transaction_item.dart';
 import 'package:data_naija_app/presentation/widgets/wallet_card.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// Wallet screen - balance, fund wallet, history, recent activity.
 ///
@@ -156,23 +154,6 @@ class _WalletScreenState extends State<WalletScreen>
             onFund: () {
               Navigator.of(context).pushNamed(AppRoutes.fundWallet);
             },
-            accountNumber:
-                appStore.kycVerified ? MockData.defaultAccountNumber : null,
-            onCopyAccount: appStore.kycVerified
-                ? () async {
-                    await Clipboard.setData(
-                      const ClipboardData(
-                        text: MockData.defaultAccountNumber,
-                      ),
-                    );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Account number copied'),
-                      ),
-                    );
-                  }
-                : null,
           ),
           const SizedBox(height: 18),
           Row(

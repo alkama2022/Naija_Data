@@ -1,6 +1,5 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_input.dart';
@@ -161,128 +160,26 @@ class _FundWalletScreenState extends State<FundWalletScreen>
                 ],
               ),
               const SizedBox(height: 26),
-              // KYC-gated bank transfer section
-              if (!appStore.kycVerified) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      width: 1.5,
-                      color: kAccent,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Get your funding account',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: kTextPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Verify with your BVN or NIN to get a personal account number. It takes about a minute.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: kTextMuted,
-                          height: 1.45,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 14),
-                      AppButton(
-                        child: const Text('Verify now'),
-                        onPressed: () =>
-                            Navigator.of(context).pushNamed(AppRoutes.kyc),
-                      ),
-                    ],
-                  ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(width: 1.5, color: kBorderMedium),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                const SizedBox(height: 16),
-              ] else ...[
-                // Bank transfer details
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    border: Border.all(width: 1.5, color: kAccent),
-                    borderRadius: BorderRadius.circular(20),
+                child: const Text(
+                  'Personal bank-transfer accounts are not available in the app. '
+                  'Use the hosted payment option below when wallet funding is enabled.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: kTextMuted,
+                    height: 1.45,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Pay from any bank or wallet app',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: kTextPrimary,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        MockData.defaultAccountNumber,
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.08,
-                          color: kTextPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Chinedu Okafor · [BANK NAME]',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: kTextPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Copy this account number and send any amount from your favourite app. Your wallet is credited automatically.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: kTextMuted,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      AppButton(
-                        variant: ButtonVariant.primary,
-                        child: const Text('Copy account number'),
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            const ClipboardData(
-                              text: MockData.defaultAccountNumber,
-                            ),
-                          );
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Account number copied'),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      AppLinkButton(
-                        onPressed: null,
-                        child: const Text(
-                          'Record a ₦2,000 transfer as pending',
-                        ),
-                      ),
-                    ],
-                  ),
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 20),
-              ],
+              ),
+              const SizedBox(height: 20),
               // Card/USSD section
               const Text(
                 'Or pay with card or USSD',

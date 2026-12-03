@@ -69,7 +69,6 @@ class _DataNaijaAppState extends State<DataNaijaApp>
       unawaited(
         ConnectivityService.instance.hasConnection(force: true),
       );
-      unawaited(autoBuyRepository.runDueSchedules());
     }
   }
 

@@ -75,13 +75,21 @@ class TransactionModel {
   /// The backend owns the numbers; the client only maps them. Fields the
   /// backend does not provide stay null so screens never invent values.
   factory TransactionModel.fromBackend(Map<String, dynamic> json) {
+    final amount = json['amount'];
+    final status = json['status'];
+    if (amount is! num ||
+        status is! String ||
+        !const {'Successful', 'Pending', 'Failed'}.contains(status)) {
+      throw const FormatException('Transaction response is invalid.');
+    }
+
     return TransactionModel(
       id: 0,
       title: json['title'] as String? ?? '',
       subtitle: json['subtitle'] as String? ?? '',
       date: json['date']?.toString() ?? '',
-      amount: (json['amount'] as num?)?.toInt() ?? 0,
-      status: json['status'] as String? ?? 'Successful',
+      amount: amount.toInt(),
+      status: status,
       phone: json['phone'] as String? ?? '-',
       ref: json['ref'] as String? ?? '',
       typeKey: json['typeKey'] as String? ?? 'd',

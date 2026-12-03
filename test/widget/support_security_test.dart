@@ -27,15 +27,15 @@ void main() {
       expect(find.byType(Switch), findsNWidgets(2));
     });
 
-    testWidgets('the fingerprint switch updates the store', (tester) async {
+    testWidgets('fingerprint remains disabled without biometric support',
+        (tester) async {
       await pump(tester, const SecurityScreen());
 
+      final fingerprintSwitch = tester.widget<Switch>(
+        find.byType(Switch).first,
+      );
+      expect(fingerprintSwitch.onChanged, isNull);
       expect(appStore.fingerprintEnabled, isFalse);
-
-      await tester.tap(find.byType(Switch).first);
-      await settle(tester);
-
-      expect(appStore.fingerprintEnabled, isTrue);
     });
 
     testWidgets('the balance switch toggles the home balance visibility',
@@ -53,37 +53,16 @@ void main() {
   });
 
   group('help', () {
-    testWidgets('shows the FAQ list on the FAQs tab', (tester) async {
-      await pump(tester, const HelpScreen());
-
-      expect(find.text('Help & Support'), findsOneWidget);
-      expect(find.text('How do I fund my wallet?'), findsOneWidget);
-      expect(find.text('How do I buy data?'), findsOneWidget);
-    });
-
-    testWidgets('tapping a question opens its answer', (tester) async {
-      await pump(tester, const HelpScreen());
-
-      const answer =
-          'Open Fund Wallet, enter an amount, pick a payment method and continue.';
-      expect(find.text(answer), findsNothing);
-
-      await tester.tap(find.text('How do I fund my wallet?'));
-      await settle(tester);
-
-      expect(find.text(answer), findsOneWidget);
-    });
-
-    testWidgets('the contact support tab shows the WhatsApp options',
+    testWidgets('does not show unverified FAQ or support content',
         (tester) async {
       await pump(tester, const HelpScreen());
 
-      await tester.tap(find.text('Contact Support'));
-      await settle(tester);
-
-      expect(find.text('Contact our team'), findsOneWidget);
-      expect(find.text('Chat with Support'), findsOneWidget);
-      expect(find.text('Follow Our WhatsApp Channel'), findsOneWidget);
+      expect(find.text('Help & Support'), findsOneWidget);
+      expect(
+        find.textContaining('verified support contact details'),
+        findsOneWidget,
+      );
+      expect(find.text('Chat with Support'), findsNothing);
     });
   });
 }

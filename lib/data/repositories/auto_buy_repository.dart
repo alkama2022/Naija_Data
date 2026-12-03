@@ -77,6 +77,13 @@ class AutoBuyRepository extends ChangeNotifier {
     }
   }
 
+  Future<void> clearCustomerData() async {
+    _schedules.clear();
+    _executions.clear();
+    await StorageService.remove(_storageKey);
+    notifyListeners();
+  }
+
   /// Persists the rules to local storage.
   ///
   /// A storage failure must never lose the in-memory rules or interrupt a

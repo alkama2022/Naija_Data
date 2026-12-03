@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
@@ -23,9 +26,6 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
 
   @override
   Widget build(BuildContext context) {
-    final net = MockData.networks.firstWhere(
-      (n) => n.name == appStore.selectedNetwork,
-    );
     final chosenText =
         '${appStore.dataType} · ${appStore.selectedGb} - ${appStore.selectedDays}';
     final priceText = formatNaira(appStore.selectedPrice);
@@ -40,8 +40,7 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
               Row(
                 children: [
                   BackButton(
-                    onPressed: () => Navigator.of(context)
-                        .pushReplacementNamed(AppRoutes.selectBundle),
+                    onPressed: _cancelReview,
                   ),
                   const SizedBox(width: 8),
                   const Text(
@@ -63,24 +62,18 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
                       Container(
                         width: 42,
                         height: 42,
-                        decoration: BoxDecoration(
-                          color: net.bgColor,
+                        decoration: const BoxDecoration(
+                          color: kAccent,
                           shape: BoxShape.circle,
                         ),
-                        child: Center(
-                          child: Text(
-                            net.abbreviation,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: net.fgColor,
-                            ),
-                          ),
+                        child: const Icon(
+                          Icons.sim_card_outlined,
+                          color: Colors.white,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        net.name,
+                        appStore.selectedNetwork,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -117,8 +110,7 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
                     const SizedBox(height: 8),
                     AppLinkButton(
                       fullWidth: true,
-                      onPressed: () => Navigator.of(context)
-                          .pushReplacementNamed(AppRoutes.selectBundle),
+                      onPressed: _cancelReview,
                       child: const Text('Cancel'),
                     ),
                   ],
@@ -164,64 +156,86 @@ class _ReviewPurchaseScreenState extends State<ReviewPurchaseScreen>
   }
 
   Future<void> _confirmPurchase() async {
-    // Guard against a double tap creating two purchases.
     if (_submitting) return;
-    final price = appStore.selectedPrice;
-    final balance = appRepository.balance;
-    // The fingerprint only changes how the purchase is authorised; the
-    // wallet still has to be able to pay for it.
-    if (balance < price) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Not enough balance. Fund your wallet.'),
-        ),
-      );
-      return;
-    }
-
-    if (appStore.fingerprintEnabled) {
-      // No biometric plugin in the demo, so ask for the same confirmation
-      // the device prompt would provide.
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text(
-            'Confirm with fingerprint',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: const Text(
-            'Touch the sensor to authorise this purchase.',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: kTextMuted,
-              height: 1.45,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Use fingerprint'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
-
     setState(() => _submitting = true);
-    // Replace the review screen so Back from the receipt cannot land on a
-    // stale confirmation and charge the wallet a second time.
-    Navigator.of(context).pushReplacementNamed(AppRoutes.processing);
+    try {
+      final profile = await ApiService().getCurrentUser();
+      final user = profile['user'];
+      if (user is! Map || user['pinSet'] is! bool) {
+        throw const AppFailure.invalidResponse();
+      }
+
+      String? transactionPin;
+      if (user['pinSet'] == true) {
+        transactionPin = await _askForTransactionPin();
+        if (transactionPin == null || !mounted) return;
+      }
+
+      var idempotencyKey = appStore.purchaseIdempotencyKey;
+      if (idempotencyKey == null) {
+        final random = Random.secure();
+        idempotencyKey =
+            'purchase-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 32)}';
+        appStore.setPurchaseIdempotencyKey(idempotencyKey);
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed(
+        AppRoutes.processing,
+        arguments: {
+          'idempotencyKey': idempotencyKey,
+          if (transactionPin != null) 'transactionPin': transactionPin,
+        },
+      );
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not verify purchase requirements. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  void _cancelReview() {
+    appStore.setPurchaseIdempotencyKey(null);
+    Navigator.of(context).pushReplacementNamed(AppRoutes.selectBundle);
+  }
+
+  Future<String?> _askForTransactionPin() {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Enter transaction PIN'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Transaction PIN'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
   }
 }

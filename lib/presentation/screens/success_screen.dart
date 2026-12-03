@@ -1,12 +1,10 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/data/models/transaction.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_link_button.dart';
-import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 
 /// Purchase Successful screen — confirmation with receipt details.
@@ -15,36 +13,53 @@ class SuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The data flow reads the last purchase from the repository. The other
-    // services pass their transaction in so the receipt is always about the
-    // purchase that just completed.
     final argument = ModalRoute.of(context)?.settings.arguments;
     final transaction =
-        argument is TransactionModel ? argument : appRepository.lastTransaction;
+        argument is TransactionModel && argument.status == 'Successful'
+            ? argument
+            : null;
 
-    final isData = transaction == null || transaction.typeKey == 'd';
-    final isSwap = transaction?.typeKey == 'x';
-    final net = isData
-        ? MockData.networks.firstWhere(
-            (n) => n.name == appStore.selectedNetwork,
-          )
-        : null;
-    final chosenText =
-        '${appStore.dataType} · ${appStore.selectedGb} - ${appStore.selectedDays}';
-    // The purchase is recorded before this screen is shown, so the receipt
-    // shows the real reference and amount instead of inventing them.
-    final priceText =
-        formatNaira(transaction?.amount.abs() ?? appStore.selectedPrice);
-    final ref = transaction?.ref ?? '—';
-    final phone = transaction?.phone ?? appStore.phone;
-    final heading = isSwap ? 'Swap Successful' : 'Purchase Successful';
-    final description = isSwap
-        ? '${formatNaira(transaction!.amount)} has been added to your wallet.'
-        : isData
-            ? 'You have successfully purchased ${appStore.selectedGb} data for ${net!.name}.'
-            : 'Your ${transaction.title.toLowerCase()} was successful.';
-    final detailLabel = isData ? 'Data Bundle' : 'Service';
-    final detailValue = isData ? chosenText : transaction.subtitle;
+    if (transaction == null) {
+      return Scaffold(
+        backgroundColor: kBackground,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(kPagePadding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Purchase status unavailable',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: kTextPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'We cannot confirm a successful purchase. Check your '
+                    'transaction history before trying again.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: kTextMuted, height: 1.45),
+                  ),
+                  const SizedBox(height: 18),
+                  AppButton(
+                    child: const Text('View Transactions'),
+                    onPressed: () => Navigator.of(context)
+                        .pushReplacementNamed(AppRoutes.transactions),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final isData = transaction.typeKey == 'd';
+    final priceText = formatNaira(transaction.amount.abs());
 
     return Scaffold(
       backgroundColor: kBackground,
@@ -70,7 +85,7 @@ class SuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  heading,
+                  'Purchase Successful',
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -79,7 +94,9 @@ class SuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  description,
+                  isData
+                      ? 'Your data purchase was confirmed.'
+                      : 'Your transaction was confirmed.',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -93,10 +110,14 @@ class SuccessScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      _kvRow(isData ? 'Phone Number' : 'Recipient', phone),
-                      _kvRow(detailLabel, detailValue),
+                      _kvRow(
+                        isData ? 'Phone Number' : 'Recipient',
+                        transaction.phone,
+                      ),
+                      _kvRow(isData ? 'Data Bundle' : 'Service',
+                          transaction.subtitle),
                       _kvRow('Amount', priceText),
-                      _kvRow('Reference ID', ref),
+                      _kvRow('Reference ID', transaction.ref),
                     ],
                   ),
                 ),
@@ -104,11 +125,6 @@ class SuccessScreen extends StatelessWidget {
                 AppButton(
                   child: const Text('View Transaction'),
                   onPressed: () {
-                    if (transaction == null) {
-                      Navigator.of(context)
-                          .pushReplacementNamed(AppRoutes.transactions);
-                      return;
-                    }
                     Navigator.of(context).pushReplacementNamed(
                       AppRoutes.transactionDetail,
                       arguments: transaction,

@@ -5,7 +5,7 @@ import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 
-/// Security screen — fingerprint toggle, change password, passcode.
+/// Security screen — unsupported biometrics and local balance visibility.
 class SecurityScreen extends StatefulWidget {
   const SecurityScreen({super.key});
 
@@ -57,7 +57,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                         'ab': 'FP',
                         'name': 'Fingerprint',
                         'sub':
-                            'Sign in and confirm purchases with your fingerprint',
+                            'Fingerprint sign-in and purchase approval are unavailable',
                       },
                       {
                         'ab': 'N',
@@ -66,9 +66,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                       },
                     ].map((r) {
                       final isFp = r['ab'] == 'FP';
-                      final isActive = isFp
-                          ? appStore.fingerprintEnabled
-                          : !appStore.balanceHidden;
+                      final isActive = !isFp && !appStore.balanceHidden;
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -110,22 +108,9 @@ class _SecurityScreenState extends State<SecurityScreen>
                         ),
                         trailing: Switch(
                           value: isActive,
-                          onChanged: (value) {
-                            if (isFp) {
-                              appStore.setFingerprintEnabled(value);
-                              if (value) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Fingerprint enabled for purchases.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } else {
-                              appStore.setBalanceHidden(!value);
-                            }
-                          },
+                          onChanged: isFp
+                              ? null
+                              : (value) => appStore.setBalanceHidden(!value),
                           activeThumbColor: kAccent,
                         ),
                       );
@@ -134,16 +119,6 @@ class _SecurityScreenState extends State<SecurityScreen>
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Your fingerprint stays on your phone. DataNaija never sees or stores it.',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: kTextMuted,
-                  height: 1.45,
-                ),
-                textAlign: TextAlign.center,
-              ),
             ],
           ),
         ),
