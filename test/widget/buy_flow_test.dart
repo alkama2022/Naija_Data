@@ -6,6 +6,7 @@
 import 'package:data_naija_app/presentation/screens/buy_data_screen.dart';
 import 'package:data_naija_app/presentation/screens/select_bundle_screen.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,7 +14,10 @@ import '../helpers.dart';
 import '../test_app.dart';
 
 void main() {
-  setUp(resetAppState);
+  setUp(() {
+    resetAppState();
+    ApiService.setInstanceForTesting(testApi);
+  });
 
   Future<void> pump(WidgetTester tester, Widget screen) async {
     await tester.pumpWidget(testApp(home: screen));

@@ -27,6 +27,7 @@ import 'package:data_naija_app/presentation/screens/signup_screen.dart';
 import 'package:data_naija_app/presentation/screens/success_screen.dart';
 import 'package:data_naija_app/presentation/screens/transactions_screen.dart';
 import 'package:data_naija_app/presentation/screens/wallet_screen.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,7 +106,10 @@ void main() {
     await _loadRealFont();
   });
 
-  setUp(resetAppState);
+  setUp(() {
+    resetAppState();
+    ApiService.setInstanceForTesting(testApi);
+  });
 
   for (final size in _phoneSizes) {
     group('at $size', () {

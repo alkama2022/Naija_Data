@@ -51,6 +51,96 @@ class _TestConnectivity extends ConnectivityService {
 }
 
 Future<http.StreamedResponse> _testTransactions(Uri uri) async {
+  if (uri.path.endsWith('/networks')) {
+    return http.StreamedResponse(
+      Stream<Uint8List>.value(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode(<Map<String, dynamic>>[
+              {
+                'id': 'MTN',
+                'name': 'MTN',
+                'abbreviation': 'MTN',
+                'bgColor': '#FFCC00',
+                'fgColor': '#10231A',
+              },
+              {
+                'id': 'Airtel',
+                'name': 'Airtel',
+                'abbreviation': 'Ai',
+                'bgColor': '#E40000',
+                'fgColor': '#FFFFFF',
+              },
+              {
+                'id': 'Glo',
+                'name': 'Glo',
+                'abbreviation': 'glo',
+                'bgColor': '#17A34A',
+                'fgColor': '#FFFFFF',
+              },
+              {
+                'id': '9mobile',
+                'name': '9mobile',
+                'abbreviation': '9m',
+                'bgColor': '#1F2937',
+                'fgColor': '#B7F34A',
+              },
+            ]),
+          ),
+        ),
+      ),
+      200,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+  }
+
+  if (uri.path.endsWith('/data-plans')) {
+    final plans = <Map<String, dynamic>>[
+      {
+        'id': 'SME-500MB',
+        'type': 'SME',
+        'gb': '500MB',
+        'days': '30 Days',
+        'price': 160,
+        'isHot': false,
+      },
+      {
+        'id': 'SME-1GB',
+        'type': 'SME',
+        'gb': '1GB',
+        'days': '30 Days',
+        'price': 300,
+        'isHot': false,
+      },
+      {
+        'id': 'SME-2GB',
+        'type': 'SME',
+        'gb': '2GB',
+        'days': '30 Days',
+        'price': 600,
+        'isHot': false,
+      },
+      {
+        'id': 'AWOOF-1.5GB',
+        'type': 'Awoof',
+        'gb': '1.5GB',
+        'days': '2 Days',
+        'price': 250,
+        'isHot': true,
+      },
+    ];
+    final type = uri.queryParameters['type'];
+    final matchingPlans =
+        plans.where((plan) => type == null || plan['type'] == type).toList();
+    return http.StreamedResponse(
+      Stream<Uint8List>.value(
+        Uint8List.fromList(utf8.encode(jsonEncode(matchingPlans))),
+      ),
+      200,
+      headers: <String, String>{'content-type': 'application/json'},
+    );
+  }
+
   if (uri.path.contains('/wallet/transactions')) {
     return http.StreamedResponse(
       Stream<Uint8List>.value(
@@ -111,10 +201,16 @@ Future<http.StreamedResponse> _testTransactions(Uri uri) async {
   );
 }
 
-final ApiService testApi = ApiService.withClient(
-  _TestHttpClient(_testTransactions),
-  connectivity: _TestConnectivity(),
-);
+ApiService _createTestApi() {
+  final api = ApiService.withClient(
+    _TestHttpClient(_testTransactions),
+    connectivity: _TestConnectivity(),
+  );
+  ApiService.setInstanceForTesting(api);
+  return api;
+}
+
+final ApiService testApi = _createTestApi();
 
 /// Builds the app the way `main.dart` does.
 ///
