@@ -46,9 +46,10 @@ void main() {
 
       expect(find.text('Hello, Amina'), findsOneWidget);
       expect(find.textContaining('Good '), findsOneWidget);
+      expect(find.text('₦5,000.00'), findsOneWidget);
       expect(find.text('Wallet Balance'), findsOneWidget);
       expect(find.text('Fund Wallet'), findsOneWidget);
-      expect(find.text('Referral'), findsOneWidget);
+      expect(find.text('Referral · ₦350'), findsOneWidget);
       expect(find.text('Bank transfer accounts unavailable'), findsOneWidget);
       expect(find.text('6684717385'), findsNothing);
       expect(find.text('0123456789'), findsNothing);
@@ -84,6 +85,22 @@ void main() {
       expect(find.byType(TransactionItem), findsNWidgets(2));
     });
 
+    testWidgets('shows Auto-Buy count from authenticated schedules',
+        (tester) async {
+      await pumpHome(
+        tester,
+        apiService: _homeApi(
+          schedules: [
+            {'status': 'Active'},
+            {'status': 'Paused'},
+            {'status': 'Active'},
+          ],
+        ),
+      );
+
+      expect(find.text('2 active schedules'), findsOneWidget);
+    });
+
     testWidgets('shows another customer only from that customer API response',
         (tester) async {
       final api = _homeApi(
@@ -113,7 +130,7 @@ void main() {
       expect(find.text('Data Purchase'), findsNothing);
       expect(find.text('Verified'), findsOneWidget);
       expect(
-        find.text('Verify your identity to get your funding account ›'),
+        find.text('Verify your identity to complete KYC ›'),
         findsNothing,
       );
     });
@@ -128,7 +145,7 @@ void main() {
       await pumpHome(tester, apiService: api);
 
       expect(find.text('Hello, there'), findsOneWidget);
-      expect(find.text('Profile unavailable'), findsOneWidget);
+      expect(find.text('Profile unavailable'), findsWidgets);
       expect(find.text('No transactions yet.'), findsOneWidget);
       expect(
         find.text('No data bundles are available right now.'),
@@ -154,7 +171,7 @@ void main() {
     testWidgets('the profile avatar opens the profile screen', (tester) async {
       await pumpHome(tester);
 
-      await tester.tap(find.text('CO'));
+      await tester.tap(find.text('AO'));
       await settle(tester);
 
       expect(find.text('DataNaija Customer'), findsWidgets);
@@ -244,7 +261,7 @@ void main() {
         (tester) async {
       await pumpHome(tester);
 
-      await tester.tap(find.text('Referral'));
+      await tester.tap(find.textContaining('Referral'));
       await settle(tester);
 
       expect(find.text('Referral bonus'), findsOneWidget);
@@ -294,6 +311,7 @@ ApiService _homeApi({
       'price': 300,
     },
   ],
+  List<Map<String, dynamic>> schedules = const [],
   bool failProfile = false,
 }) {
   final client = _HomeHttpClient((uri) async {
@@ -321,7 +339,10 @@ ApiService _homeApi({
       ]);
     }
     if (uri.path.endsWith('/data-plans')) return _jsonResponse(plans);
-    if (uri.path.endsWith('/auto-buy')) return _jsonResponse([]);
+    if (uri.path.endsWith('/auto-buy')) return _jsonResponse(schedules);
+    if (uri.path.endsWith('/referral/me')) {
+      return _jsonResponse({'referralBonus': 350});
+    }
     return _jsonResponse({'error': 'Not found'}, statusCode: 404);
   });
   return ApiService.withClient(

@@ -15,6 +15,7 @@ class WalletCard extends StatelessWidget {
     this.onToggleVisibility,
     this.onFund,
     this.onReferral,
+    this.referralLabel = 'Referral',
     this.accountNumber,
     this.onCopyAccount,
   });
@@ -26,6 +27,7 @@ class WalletCard extends StatelessWidget {
   final VoidCallback? onToggleVisibility;
   final VoidCallback? onFund;
   final VoidCallback? onReferral;
+  final String referralLabel;
   final String? accountNumber;
   final VoidCallback? onCopyAccount;
 
@@ -121,8 +123,10 @@ class WalletCard extends StatelessWidget {
                   child: AppButton(
                     variant: ButtonVariant.primaryWhite,
                     onPressed: onReferral,
-                    child: const Text(
-                      'Referral',
+                    child: Text(
+                      referralLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: kFontSizeButton,
                         fontWeight: FontWeight.w700,

@@ -271,6 +271,13 @@ class ApiService {
     );
   }
 
+  Future<Map<String, dynamic>> getReferralInformation() {
+    return _getObject(
+      Uri.parse('${AppConfig.apiUrl}/referral/me'),
+      failureMessage: 'Failed to load referral information',
+    );
+  }
+
   Future<List<dynamic>> getAutoBuySchedules() async {
     final data = await _getObject(
       Uri.parse('${AppConfig.apiUrl}/auto-buy'),

@@ -1,5 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/core/utils/currency_formatter.dart';
 import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
 import 'package:data_naija_app/data/models/data_plan.dart';
 import 'package:data_naija_app/data/models/network.dart';
@@ -42,6 +43,8 @@ class _HomeScreenState extends State<HomeScreen>
   String? _catalogueError;
   int? _activeAutoBuyCount;
   String? _autoBuyError;
+  int? _referralBonus;
+  String? _referralError;
   bool _refreshing = false;
 
   @override
@@ -66,6 +69,8 @@ class _HomeScreenState extends State<HomeScreen>
       _catalogueError = null;
       _activeAutoBuyCount = null;
       _autoBuyError = null;
+      _referralBonus = null;
+      _referralError = null;
     });
 
     await Future.wait([
@@ -74,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen>
       _loadRecentTransactions(),
       _loadFeaturedBundles(),
       _loadAutoBuyStatus(),
+      _loadReferralStatus(),
     ]);
 
     if (mounted) setState(() => _refreshing = false);
@@ -211,6 +217,30 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  Future<void> _loadReferralStatus() async {
+    try {
+      final referral = await _api.getReferralInformation();
+      final bonus = referral['referralBonus'];
+      if (bonus is! num) throw const AppFailure.invalidResponse();
+      if (mounted) setState(() => _referralBonus = bonus.toInt());
+    } on AppFailure catch (failure) {
+      if (mounted) setState(() => _referralError = failure.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _referralError = 'Could not load referral information.',
+        );
+      }
+    }
+  }
+
+  String get _referralLabel {
+    if (_referralBonus != null) {
+      return 'Referral · ${formatNairaWhole(_referralBonus!)}';
+    }
+    return _referralError == null ? 'Referral' : 'Referral unavailable';
+  }
+
   String get _customerFirstName {
     final name = _profile?['fullName'];
     if (name is! String || name.trim().isEmpty) return 'there';
@@ -346,6 +376,7 @@ class _HomeScreenState extends State<HomeScreen>
                               Navigator.of(context)
                                   .pushNamed(AppRoutes.referral);
                             },
+                            referralLabel: _referralLabel,
                           ),
                           const SizedBox(height: 14),
                           _virtualAccounts(),
