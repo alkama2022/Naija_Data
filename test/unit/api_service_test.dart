@@ -94,4 +94,95 @@ void main() {
       expect(seenUri!.queryParameters['q'], 'airtime');
     });
   });
+
+  group('catalogue API responses', () {
+    test('getNetworks reads the backend bare array', () async {
+      final api = ApiService.withClient(
+        _StubHttpClient((uri) async => _json(
+              <Map<String, dynamic>>[
+                {
+                  'id': 'MTN',
+                  'name': 'MTN',
+                  'abbreviation': 'MTN',
+                  'bgColor': '#FFCC00',
+                  'fgColor': '#10231A',
+                },
+              ],
+              200,
+            )),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final networks = await api.getNetworks();
+
+      expect(networks, hasLength(1));
+      expect(networks.first['name'], 'MTN');
+    });
+
+    test('getDataPlans reads bare arrays and can request all types', () async {
+      Uri? seenUri;
+      final api = ApiService.withClient(
+        _StubHttpClient((uri) async {
+          seenUri = uri;
+          return _json(
+            <Map<String, dynamic>>[
+              {
+                'id': 'MTN-SME-1GB',
+                'type': 'SME',
+                'gb': '1GB',
+                'days': '30 Days',
+                'price': 300,
+                'isHot': false,
+              },
+            ],
+            200,
+          );
+        }),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final plans = await api.getDataPlans('MTN');
+
+      expect(plans, hasLength(1));
+      expect(plans.first['id'], 'MTN-SME-1GB');
+      expect(seenUri!.queryParameters, {'network': 'MTN'});
+    });
+  });
+
+  group('ApiService.purchaseDataBundle', () {
+    test('accepts a pending 202 response', () async {
+      final api = ApiService.withClient(
+        _StubHttpClient((uri) async => _json(
+              <String, dynamic>{
+                'success': false,
+                'pending': true,
+                'transaction': <String, dynamic>{
+                  'id': 'tx-pending',
+                  'title': 'Data Purchase',
+                  'subtitle': 'MTN 1GB - 30 Days',
+                  'amount': -300,
+                  'status': 'Processing',
+                  'phone': '08012345678',
+                  'ref': 'DN-PENDING',
+                },
+                'newBalance': 4700,
+              },
+              202,
+            )),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final result = await api.purchaseDataBundle(
+        network: 'MTN',
+        type: '1GB - 30 Days',
+        dataType: 'SME',
+        phone: '08012345678',
+        planId: 'plan-1',
+        idempotencyKey: 'pending-order',
+      );
+
+      expect(result['pending'], true);
+      expect(result['transaction']['status'], 'Processing');
+    });
+  });
 }

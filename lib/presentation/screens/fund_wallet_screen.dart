@@ -9,6 +9,9 @@ import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
 
 /// Fund Wallet screen — bank transfer, card/USSD, quick amounts.
 class FundWalletScreen extends StatefulWidget {
@@ -21,7 +24,6 @@ class FundWalletScreen extends StatefulWidget {
 class _FundWalletScreenState extends State<FundWalletScreen>
     with AppStateListener<FundWalletScreen> {
   final _amountController = TextEditingController(text: '1000');
-
   @override
   void initState() {
     super.initState();
@@ -39,6 +41,90 @@ class _FundWalletScreenState extends State<FundWalletScreen>
   }
 
   bool get _canFund => _amount >= 100;
+
+  bool _funding = false;
+  String? _paymentReference;
+
+  Future<void> _startFunding() async {
+    if (_funding) return;
+    setState(() => _funding = true);
+    try {
+      appStore.setFundAmount(_amountController.text);
+      final result = await ApiService().fundWallet(
+        amount: _amount,
+        method: appStore.paymentMethod,
+      );
+      final authorizationUrl = result['authorizationUrl'];
+      final reference = result['reference'];
+      if (authorizationUrl is! String ||
+          authorizationUrl.isEmpty ||
+          reference is! String ||
+          reference.isEmpty) {
+        throw const AppFailure.invalidResponse();
+      }
+      if (!mounted) return;
+      setState(() => _paymentReference = reference);
+      final launched = await UrlLauncher.launch(authorizationUrl);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the payment page. Please try again.'),
+          ),
+        );
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not start wallet funding. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _funding = false);
+    }
+  }
+
+  Future<void> _verifyFunding() async {
+    final reference = _paymentReference;
+    if (reference == null || _funding) return;
+    setState(() => _funding = true);
+    try {
+      final result =
+          await ApiService().verifyWalletFunding(reference: reference);
+      if (!mounted) return;
+      if (result['success'] == true) {
+        final balance = (result['newBalance'] as num?)?.toInt();
+        if (balance != null) {
+          appRepository.syncBackendWalletAndTransaction(newBalance: balance);
+        }
+        setState(() => _paymentReference = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result['credited'] == true
+                  ? 'Payment confirmed. Wallet credited.'
+                  : 'Payment is already confirmed.',
+            ),
+          ),
+        );
+      }
+    } on AppFailure catch (failure) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _funding = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -187,20 +273,10 @@ class _FundWalletScreenState extends State<FundWalletScreen>
                       ),
                       const SizedBox(height: 10),
                       AppLinkButton(
+                        onPressed: null,
                         child: const Text(
-                          'Demo: simulate a ₦2,000 transfer',
+                          'Record a ₦2,000 transfer as pending',
                         ),
-                        onPressed: () {
-                          appRepository.fundWallet(2000, 'Bank Transfer');
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content:
-                                  Text('₦2,000 received. Wallet credited.'),
-                            ),
-                          );
-                          Navigator.of(context)
-                              .pushReplacementNamed(AppRoutes.wallet);
-                        },
                       ),
                     ],
                   ),
@@ -357,29 +433,19 @@ class _FundWalletScreenState extends State<FundWalletScreen>
                 );
               }),
               const SizedBox(height: 14),
+              if (_paymentReference != null) ...[
+                AppLinkButton(
+                  fullWidth: true,
+                  onPressed: _funding ? null : _verifyFunding,
+                  child: const Text('I have completed payment'),
+                ),
+                const SizedBox(height: 10),
+              ],
               Padding(
                 padding: const EdgeInsets.all(kPagePadding),
                 child: AppButton(
-                  onPressed: _canFund
-                      ? () {
-                          appStore.setFundAmount(_amountController.text);
-                          appRepository.fundWallet(
-                              _amount, appStore.paymentMethod);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  'Wallet funded with ${formatNaira(_amount)}'),
-                            ),
-                          );
-                          if (Navigator.of(context).canPop()) {
-                            Navigator.of(context).pop();
-                          } else {
-                            Navigator.of(context)
-                                .pushReplacementNamed(AppRoutes.wallet);
-                          }
-                        }
-                      : null,
-                  child: const Text('Continue'),
+                  onPressed: _canFund && !_funding ? _startFunding : null,
+                  child: Text(_funding ? 'Opening payment...' : 'Continue'),
                 ),
               ),
             ],

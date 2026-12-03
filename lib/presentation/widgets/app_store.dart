@@ -197,14 +197,17 @@ class AppStore extends ChangeNotifier {
   String? _selectedPlanId;
   String? get selectedPlanId => _selectedPlanId;
 
-  void selectPlan(String gb, String days, int price) {
-    if (_selectedGb == gb && _selectedDays == days && _selectedPrice == price) {
+  void selectPlan(String gb, String days, int price, {String? planId}) {
+    if (_selectedGb == gb &&
+        _selectedDays == days &&
+        _selectedPrice == price &&
+        _selectedPlanId == planId) {
       return;
     }
     _selectedGb = gb;
     _selectedDays = days;
     _selectedPrice = price;
-    _selectedPlanId = null;
+    _selectedPlanId = planId;
     notifyListeners();
   }
 

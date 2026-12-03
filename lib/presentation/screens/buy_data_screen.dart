@@ -1,6 +1,8 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/phone_validator.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/data/models/network.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_input.dart';
@@ -12,7 +14,9 @@ import 'package:flutter/services.dart';
 
 /// Buy Data screen — Step 1: select network and enter phone number.
 class BuyDataScreen extends StatefulWidget {
-  const BuyDataScreen({super.key});
+  const BuyDataScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
 
   @override
   State<BuyDataScreen> createState() => _BuyDataScreenState();
@@ -21,10 +25,15 @@ class BuyDataScreen extends StatefulWidget {
 class _BuyDataScreenState extends State<BuyDataScreen>
     with AppStateListener<BuyDataScreen> {
   final _phoneController = TextEditingController();
+  late final ApiService _api = widget.apiService ?? ApiService();
+  List<NetworkModel> _networks = const [];
+  bool _loadingNetworks = true;
+  String? _networkError;
 
   @override
   void initState() {
     super.initState();
+    _loadNetworks();
     // Start from the number the customer signed in with, when it is valid.
     if (isValidNigerianPhone(appStore.phone)) {
       _phoneController.text = appStore.phone;
@@ -38,7 +47,48 @@ class _BuyDataScreenState extends State<BuyDataScreen>
   }
 
   bool get _canProceed {
-    return isValidNigerianPhone(_phoneController.text);
+    return _networks.isNotEmpty && isValidNigerianPhone(_phoneController.text);
+  }
+
+  Future<void> _loadNetworks() async {
+    setState(() {
+      _loadingNetworks = true;
+      _networkError = null;
+    });
+    try {
+      final rows = await _api.getNetworks();
+      final networks = rows
+          .map((row) => NetworkModel.fromBackend(
+                Map<String, dynamic>.from(row as Map),
+              ))
+          .where((network) => network.name.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _networks = networks;
+        if (networks.isNotEmpty &&
+            !networks
+                .any((network) => network.name == appStore.selectedNetwork)) {
+          appStore.setSelectedNetwork(networks.first.name);
+        }
+        _networkError = networks.isEmpty
+            ? 'No mobile networks are currently available.'
+            : null;
+        _loadingNetworks = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _networkError = failure.message;
+        _loadingNetworks = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _networkError = 'Could not load mobile networks. Please try again.';
+        _loadingNetworks = false;
+      });
+    }
   }
 
   @override
@@ -103,28 +153,48 @@ class _BuyDataScreenState extends State<BuyDataScreen>
                     const SizedBox(height: 14),
                     SizedBox(
                       height: 110,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: MockData.networks.length,
-                        itemBuilder: (context, i) {
-                          final net = MockData.networks[i];
-                          final isSelected =
-                              net.name == appStore.selectedNetwork;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: NetworkChip(
-                              network: net.name,
-                              color: net.bgColor,
-                              textColor: net.fgColor,
-                              abbreviation: net.abbreviation,
-                              isSelected: isSelected,
-                              onTap: () {
-                                appStore.setSelectedNetwork(net.name);
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                      child: _loadingNetworks
+                          ? const Center(child: CircularProgressIndicator())
+                          : _networkError != null
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _networkError!,
+                                        textAlign: TextAlign.center,
+                                        style:
+                                            const TextStyle(color: kTextMuted),
+                                      ),
+                                      TextButton(
+                                        onPressed: _loadNetworks,
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : ListView.builder(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _networks.length,
+                                  itemBuilder: (context, i) {
+                                    final net = _networks[i];
+                                    final isSelected =
+                                        net.name == appStore.selectedNetwork;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 10),
+                                      child: NetworkChip(
+                                        network: net.name,
+                                        color: net.bgColor,
+                                        textColor: net.fgColor,
+                                        abbreviation: net.abbreviation,
+                                        isSelected: isSelected,
+                                        onTap: () {
+                                          appStore.setSelectedNetwork(net.name);
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
                     ),
                     const SizedBox(height: 18),
                     AppInput(

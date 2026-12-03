@@ -298,11 +298,54 @@ class ApiService {
     );
 
     final data = _decodeMap(response);
-    if (response.statusCode == 200) return data;
+    if (response.statusCode == 200 || response.statusCode == 202) return data;
     throw _failureFromResponse(
       response,
       data,
       fallback: 'Purchase failed',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> fundWallet({
+    required int amount,
+    required String method,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/wallet/fund'),
+        headers: headers,
+        body: jsonEncode({'amount': amount, 'method': method}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Wallet funding failed',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> verifyWalletFunding({
+    required String reference,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/wallet/fund/verify'),
+        headers: headers,
+        body: jsonEncode({'reference': reference}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Payment verification failed',
       authenticated: true,
     );
   }
@@ -404,20 +447,23 @@ class ApiService {
       includeAuth: false,
       failureMessage: 'Failed to get networks',
     );
-    final networks = data['networks'];
+    final networks = data['data'];
     return networks is List ? networks : const <dynamic>[];
   }
 
-  Future<List<dynamic>> getDataPlans(String network, String type) async {
+  Future<List<dynamic>> getDataPlans(String network, {String? type}) async {
     final uri = Uri.parse('${AppConfig.apiUrl}/data-plans').replace(
-      queryParameters: {'network': network, 'type': type},
+      queryParameters: {
+        'network': network,
+        if (type != null && type.isNotEmpty) 'type': type,
+      },
     );
     final data = await _getObject(
       uri,
       includeAuth: false,
       failureMessage: 'Failed to get plans',
     );
-    final plans = data['plans'];
+    final plans = data['data'];
     return plans is List ? plans : const <dynamic>[];
   }
 
