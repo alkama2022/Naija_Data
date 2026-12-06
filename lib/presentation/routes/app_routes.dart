@@ -15,9 +15,6 @@ class AppRoutes {
   static const String examPins = '/exampins';
   static const String rechargePin = '/rechargepin';
   static const String airtimeSwap = '/airtimeswap';
-  static const String betting = '/betting';
-  static const String dataCard = '/datacard';
-  static const String moreServices = '/services';
   static const String selectBundle = '/bundle';
   static const String reviewPurchase = '/review';
   static const String processing = '/proc';

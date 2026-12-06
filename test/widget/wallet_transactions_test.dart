@@ -154,7 +154,7 @@ void main() {
       expect(find.text('₦ ••••••'), findsWidgets);
     });
 
-    testWidgets('the account number appears only after verification',
+    testWidgets('shows no funding account until a real account is available',
         (tester) async {
       await pump(
         tester,
@@ -163,14 +163,13 @@ void main() {
         ),
       );
 
-      // Not verified yet: no funding account is shown.
+      // No fabricated funding account is shown.
       expect(find.textContaining('0123456789'), findsNothing);
 
       appStore.setKycVerified(true);
       await settle(tester);
 
-      expect(find.textContaining('0123456789'), findsOneWidget);
-      expect(find.text('Copy'), findsOneWidget);
+      expect(find.textContaining('0123456789'), findsNothing);
     });
   });
 

@@ -5,7 +5,6 @@ import 'package:data_naija_app/core/utils/auto_buy_schedule_engine.dart';
 import 'package:data_naija_app/core/utils/auto_buy_time.dart';
 import 'package:data_naija_app/core/utils/phone_validator.dart';
 import 'package:data_naija_app/core/utils/storage_service.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/data/models/auto_buy_execution.dart';
 import 'package:data_naija_app/data/models/auto_buy_schedule.dart';
 import 'package:data_naija_app/data/models/data_plan.dart';
@@ -26,10 +25,27 @@ import 'package:flutter/foundation.dart';
 ///  3. the wallet is never allowed to go negative;
 ///  4. a purchase is only successful once it is confirmed and recorded.
 class AutoBuyRepository extends ChangeNotifier {
-  AutoBuyRepository({required this.wallet});
+  AutoBuyRepository({
+    required this.wallet,
+    /// Looks a bundle up in the catalogue to re-check its price and
+    /// availability before buying. Production execution is owned by the
+    /// server, so this defaults to "unavailable" when no catalogue is wired;
+    /// tests and demo mode inject their own catalogue.
+    DataPlanModel? Function(String type, String gb, String days)? planFinder,
+  }) : _planFinder = planFinder ?? _defaultPlanFinder;
 
   /// The wallet the automatic purchases are paid from.
   final AppRepository wallet;
+
+  final DataPlanModel? Function(String type, String gb, String days)?
+      _planFinder;
+
+  static DataPlanModel? _defaultPlanFinder(
+    String type,
+    String gb,
+    String days,
+  ) =>
+      null;
 
   final List<AutoBuySchedule> _schedules = [];
   final List<AutoBuyExecution> _executions = [];
@@ -560,14 +576,8 @@ class AutoBuyRepository extends ChangeNotifier {
 
   /// Looks the bundle up in the catalogue to re-check price and
   /// availability.
-  DataPlanModel? _findPlan(String type, String gb, String days) {
-    final config = MockData.dataTypes[type];
-    if (config == null) return null;
-    for (final plan in config.plans) {
-      if (plan.gb == gb && plan.days == days) return plan;
-    }
-    return null;
-  }
+  DataPlanModel? _findPlan(String type, String gb, String days) =>
+      _planFinder?.call(type, gb, days);
 
   /// The back-off before the next attempt of a failed slot.
   static Duration _retryDelay(_FailureKind kind, int attempt) {

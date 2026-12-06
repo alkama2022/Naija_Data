@@ -42,6 +42,7 @@ class _KycScreenState extends State<KycScreen> {
       final result = await ApiService().verifyKycIdentity(
         type: _selectedType,
         id: _idController.text,
+        consent: _consent,
       );
       final user = result['user'];
       if (result['success'] != true ||

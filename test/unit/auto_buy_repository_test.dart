@@ -7,10 +7,23 @@
 import 'package:data_naija_app/core/utils/auto_buy_frequency.dart';
 import 'package:data_naija_app/core/utils/storage_service.dart';
 import 'package:data_naija_app/data/models/auto_buy_schedule.dart';
+import 'package:data_naija_app/data/models/data_plan.dart';
 import 'package:data_naija_app/data/repositories/app_repository.dart';
 import 'package:data_naija_app/data/repositories/auto_buy_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Stub catalogue used by the tests, mirroring the SME prices they exercise.
+DataPlanModel? _testPlanFinder(String type, String gb, String days) {
+  if (type != 'SME') return null;
+  switch (gb) {
+    case '1GB':
+      if (days == '30 Days') return const DataPlanModel(gb: '1GB', days: '30 Days', price: 300);
+    case '2GB':
+      if (days == '30 Days') return const DataPlanModel(gb: '2GB', days: '30 Days', price: 600);
+  }
+  return null;
+}
 
 /// Creates a repository whose wallet holds exactly [balance] naira.
 ({AutoBuyRepository repository, AppRepository wallet}) buildRepository({
@@ -18,7 +31,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 }) {
   final wallet = AppRepository();
   wallet.setBalance(balance);
-  return (repository: AutoBuyRepository(wallet: wallet), wallet: wallet);
+  return (
+    repository: AutoBuyRepository(wallet: wallet, planFinder: _testPlanFinder),
+    wallet: wallet,
+  );
 }
 
 /// Creates an active rule.

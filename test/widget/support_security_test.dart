@@ -53,16 +53,13 @@ void main() {
   });
 
   group('help', () {
-    testWidgets('does not show unverified FAQ or support content',
+    testWidgets('shows only implemented support options',
         (tester) async {
       await pump(tester, const HelpScreen());
 
       expect(find.text('Help & Support'), findsOneWidget);
-      expect(
-        find.textContaining('verified support contact details'),
-        findsOneWidget,
-      );
-      expect(find.text('Chat with Support'), findsNothing);
+      expect(find.text('In-app Support'), findsOneWidget);
+      expect(find.text('Chat with Support'), findsOneWidget);
     });
   });
 }

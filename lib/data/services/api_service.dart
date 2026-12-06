@@ -48,6 +48,8 @@ class ApiService {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'X-Client-Type': 'flutter-mobile',
+      'X-App-Version': '1.0.0+1',
     };
     if (includeAuth && AuthService.token != null) {
       headers.addAll(AuthService.authHeaders);
@@ -393,13 +395,18 @@ class ApiService {
   Future<Map<String, dynamic>> verifyKycIdentity({
     required String type,
     required String id,
+    required bool consent,
   }) async {
     final headers = await _getHeaders();
     final response = await _send(
       () => _client.post(
         Uri.parse('${AppConfig.apiUrl}/kyc/verify'),
         headers: headers,
-        body: jsonEncode({'type': type, 'id': id}),
+        body: jsonEncode({
+          'type': type,
+          'id': id,
+          'consent': consent,
+        }),
       ),
     );
     final data = _decodeMap(response);
@@ -581,8 +588,7 @@ class ApiService {
       final quoteId = quote['quoteId'];
       final price = quote['sellingPrice'];
       final expiry = quote['expiresAt'];
-      final parsedExpiry =
-          expiry is String ? DateTime.tryParse(expiry) : null;
+      final parsedExpiry = expiry is String ? DateTime.tryParse(expiry) : null;
       final message = data['error'];
       if (quoteId is String &&
           quoteId.isNotEmpty &&
@@ -780,6 +786,36 @@ class ApiService {
     return reports;
   }
 
+  Future<Map<String, dynamic>> getMobileBootstrap() async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/mobile/bootstrap'),
+      failureMessage: 'Failed to load mobile app data',
+    );
+    if (data['profile'] is! Map ||
+        data['wallet'] is! Map ||
+        data['networks'] is! List ||
+        data['plans'] is! List ||
+        data['recentTransactions'] is! List ||
+        data['paymentMethods'] is! List) {
+      throw const AppFailure.invalidResponse();
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> getMobileHealth() async {
+    final response = await _send(
+      () => _client.get(
+        Uri.parse('${AppConfig.apiUrl}/mobile/health'),
+        headers: const <String, String>{
+          'Accept': 'application/json',
+          'X-Client-Type': 'flutter-mobile',
+          'X-App-Version': '1.0.0+1',
+        },
+      ),
+    );
+    return _decodeMap(response);
+  }
+
   Future<List<dynamic>> getNetworks() async {
     final data = await _getObject(
       Uri.parse('${AppConfig.apiUrl}/networks'),
@@ -863,9 +899,9 @@ class ApiService {
     String conversationId, {
     String? cursor,
   }) async {
-    final uri =
-        Uri.parse('${AppConfig.apiUrl}/support/conversations/$conversationId/messages')
-            .replace(queryParameters: {
+    final uri = Uri.parse(
+            '${AppConfig.apiUrl}/support/conversations/$conversationId/messages')
+        .replace(queryParameters: {
       'take': '50',
       if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
     });

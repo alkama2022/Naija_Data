@@ -109,6 +109,54 @@ void main() {
     });
   });
 
+  group('mobile API responses', () {
+    test('bootstrap loads one compact mobile payload', () async {
+      final api = ApiService.withClient(
+        MockClient((request) async {
+          expect(request.url.path, endsWith('/mobile/bootstrap'));
+          expect(request.headers['X-Client-Type'], 'flutter-mobile');
+          expect(request.headers['X-App-Version'], '1.0.0+1');
+          return http.Response(
+            jsonEncode({
+              'profile': {'id': 'u1', 'pinSet': false},
+              'wallet': {'balance': 5000, 'balanceHidden': false},
+              'networks': <Map<String, dynamic>>[],
+              'plans': <Map<String, dynamic>>[],
+              'recentTransactions': <Map<String, dynamic>>[],
+              'paymentMethods': <Map<String, dynamic>>[],
+            }),
+            200,
+          );
+        }),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final data = await api.getMobileBootstrap();
+
+      expect(data['profile']['id'], 'u1');
+      expect(data['wallet']['balance'], 5000);
+    });
+
+    test('health returns the database status payload', () async {
+      final api = ApiService.withClient(
+        MockClient((_) async => http.Response(
+              jsonEncode({
+                'status': 'ok',
+                'database': 'ok',
+                'timestamp': '2026-12-06T18:00:00.000Z',
+              }),
+              200,
+            )),
+        connectivity: _FakeConnectivity(true),
+      );
+
+      final data = await api.getMobileHealth();
+
+      expect(data['status'], 'ok');
+      expect(data['database'], 'ok');
+    });
+  });
+
   group('catalogue API responses', () {
     test('getNetworks reads the backend bare array', () async {
       final api = ApiService.withClient(
@@ -238,8 +286,10 @@ void main() {
               'quoteId': 'quote-1',
               'plan': {'id': 'plan-1'},
               'sellingPrice': 350,
-              'expiresAt':
-                  DateTime.now().add(const Duration(minutes: 2)).toUtc().toIso8601String(),
+              'expiresAt': DateTime.now()
+                  .add(const Duration(minutes: 2))
+                  .toUtc()
+                  .toIso8601String(),
             }),
             201,
           );
@@ -263,8 +313,10 @@ void main() {
                 'currentQuote': {
                   'quoteId': 'quote-repriced',
                   'sellingPrice': 375,
-                  'expiresAt':
-                      DateTime.now().add(const Duration(minutes: 2)).toUtc().toIso8601String(),
+                  'expiresAt': DateTime.now()
+                      .add(const Duration(minutes: 2))
+                      .toUtc()
+                      .toIso8601String(),
                 },
               }),
               409,

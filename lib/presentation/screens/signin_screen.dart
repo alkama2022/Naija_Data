@@ -1,7 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/phone_validator.dart';
-import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
@@ -109,6 +108,181 @@ class _SignInScreenState extends State<SignInScreen>
     }
   }
 
+  /// Two-step password reset through the backend:
+  /// 1. request a reset OTP by phone (`POST /api/auth/password/forgot`)
+  /// 2. confirm with the OTP and a new password (`POST /api/auth/password/reset`).
+  Future<void> _showResetPasswordDialog() async {
+    String phone = '';
+    String otp = '';
+    String newPassword = '';
+    bool confirming = false;
+    bool loading = false;
+    String? error;
+    final phoneController = TextEditingController();
+    final otpController = TextEditingController();
+    final passwordController = TextEditingController();
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: Text(
+                confirming ? 'Enter reset code' : 'Reset password',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (error != null) ...[
+                    Text(
+                      error!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.red,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (!confirming) ...[
+                    const Text(
+                      'Enter your phone number to receive a reset code.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: kTextMuted,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AppInput(
+                      controller: phoneController,
+                      label: 'Phone Number',
+                      hint: '08012345678',
+                      keyboardType: TextInputType.phone,
+                      onChanged: (value) => phone = value,
+                    ),
+                  ] else ...[
+                    const Text(
+                      'Enter the code sent to your phone and your new password.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: kTextMuted,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AppInput(
+                      controller: otpController,
+                      label: 'Reset Code',
+                      hint: '6-digit code',
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) => otp = value,
+                    ),
+                    const SizedBox(height: 10),
+                    AppInput(
+                      controller: passwordController,
+                      label: 'New Password',
+                      hint: 'At least 6 characters',
+                      obscureText: true,
+                      onChanged: (value) => newPassword = value,
+                    ),
+                  ],
+                ],
+              ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      loading ? null : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                AppButton(
+                  enabled: !loading,
+                  onPressed: () async {
+                    setDialogState(() {
+                      loading = true;
+                      error = null;
+                    });
+                    try {
+                      if (!confirming) {
+                        final p = phone.trim();
+                        if (!isValidNigerianPhone(p)) {
+                          setDialogState(() {
+                            loading = false;
+                            error = 'Enter a valid Nigerian phone number.';
+                          });
+                          return;
+                        }
+                        await _apiService.requestPasswordReset(p);
+                        if (!mounted) return;
+                        setDialogState(() {
+                          loading = false;
+                          confirming = true;
+                          phone = p;
+                        });
+                      } else {
+                        if (otp.trim().isEmpty || newPassword.length < 6) {
+                          setDialogState(() {
+                            loading = false;
+                            error =
+                                'Enter the reset code and a new password (6+ characters).';
+                          });
+                          return;
+                        }
+                        await _apiService.resetPassword(
+                          phone: phone,
+                          otp: otp.trim(),
+                          newPassword: newPassword,
+                        );
+                        if (!dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Password reset. Sign in with your new password.',
+                            ),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (!mounted) return;
+                      setDialogState(() {
+                        loading = false;
+                        error = AppFailure.from(e).message;
+                      });
+                    }
+                  },
+                  child: Text(
+                    loading
+                        ? 'Please wait...'
+                        : (confirming ? 'Reset password' : 'Send reset code'),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    phoneController.dispose();
+    otpController.dispose();
+    passwordController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -182,58 +356,8 @@ class _SignInScreenState extends State<SignInScreen>
                   ),
                   const SizedBox(width: 8),
                   AppLinkButton(
+                    onPressed: _isLoading ? null : _showResetPasswordDialog,
                     child: const Text('Forgot Password?'),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (dialogContext) => AlertDialog(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          title: const Text(
-                            'Reset password',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          content: const Text(
-                            'Password resets require a connection to DataNaija servers. '
-                            'Contact support to recover your account.',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: kTextMuted,
-                              height: 1.45,
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                Navigator.of(dialogContext).pop();
-                                final ok = await UrlLauncher.contactSupport();
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      ok
-                                          ? 'Opening WhatsApp support...'
-                                          : 'Could not open WhatsApp. Check the installed apps.',
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: const Text('Contact support'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
                   ),
                 ],
               ),
