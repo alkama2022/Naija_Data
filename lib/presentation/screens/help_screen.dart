@@ -1,6 +1,7 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
+import 'package:data_naija_app/presentation/widgets/whatsapp_contact_option.dart';
 import 'package:flutter/material.dart';
 
 class HelpScreen extends StatelessWidget {
@@ -37,26 +38,37 @@ class HelpScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const Expanded(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(kPagePadding),
-                  child: AppCard(
-                    padding: EdgeInsets.all(18),
-                    child: Text(
-                      'Help articles and verified support contact details are '
-                      'not currently available in the app. No unverified '
-                      'contact details are shown.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: kTextMuted,
-                        height: 1.5,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(0, 18, 0, 30),
+                children: [
+                  AppCard(
+                    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                    padding: const EdgeInsets.all(16),
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.supportChat),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.support_agent, color: kAccent, size: 28),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('In-app Support', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                                SizedBox(height: 3),
+                                Text('Start or continue a persistent support conversation.', style: TextStyle(color: kTextMuted, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: kTextMuted),
+                        ],
                       ),
                     ),
                   ),
-                ),
+                  const WhatsAppSupportOption(),
+                  const WhatsAppChannelOption(),
+                ],
               ),
             ),
           ],

@@ -1,7 +1,6 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
-import 'package:data_naija_app/core/utils/url_launcher_helper.dart';
 import 'package:data_naija_app/data/models/data_plan.dart';
 import 'package:data_naija_app/data/models/network.dart';
 import 'package:data_naija_app/data/models/transaction.dart';
@@ -669,19 +668,7 @@ class _HomeScreenState extends State<HomeScreen>
       shadowColor: const Color(0x4D10231A),
       child: InkWell(
         customBorder: const CircleBorder(),
-        onTap: () async {
-          final ok = await UrlLauncher.contactSupport();
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                ok
-                    ? 'Opening WhatsApp support...'
-                    : 'Could not open WhatsApp. Check the installed apps.',
-              ),
-            ),
-          );
-        },
+        onTap: () => Navigator.of(context).pushNamed(AppRoutes.supportChat),
         child: const SizedBox(
           width: 52,
           height: 52,

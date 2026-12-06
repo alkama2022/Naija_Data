@@ -29,6 +29,7 @@ class AppRoutes {
   static const String notifications = '/notif';
   static const String profile = '/prof';
   static const String help = '/help';
+  static const String supportChat = '/support';
   static const String kyc = '/kyc';
   static const String security = '/sec';
   static const String referral = '/ref';

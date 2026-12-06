@@ -808,6 +808,127 @@ class ApiService {
     return plans;
   }
 
+  Future<List<dynamic>> getSupportConversations() async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/support/conversations'),
+      failureMessage: 'Failed to load support conversations',
+    );
+    final conversations = data['conversations'];
+    if (conversations is! List) throw const AppFailure.invalidResponse();
+    return conversations;
+  }
+
+  Future<Map<String, dynamic>> createSupportConversation({
+    required String category,
+    required String subject,
+    required String description,
+    String priority = 'Normal',
+    String? transactionRef,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/support/conversations'),
+        headers: headers,
+        body: jsonEncode({
+          'category': category,
+          'subject': subject,
+          'description': description,
+          'priority': priority,
+          if (transactionRef != null) 'transactionRef': transactionRef,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not start support conversation',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> getSupportConversation(String id) async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/support/conversations/$id'),
+      failureMessage: 'Failed to load support conversation',
+    );
+    final conversation = data['conversation'];
+    if (conversation is! Map) throw const AppFailure.invalidResponse();
+    return Map<String, dynamic>.from(conversation);
+  }
+
+  Future<List<dynamic>> getSupportMessages(
+    String conversationId, {
+    String? cursor,
+  }) async {
+    final uri =
+        Uri.parse('${AppConfig.apiUrl}/support/conversations/$conversationId/messages')
+            .replace(queryParameters: {
+      'take': '50',
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+    });
+    final data = await _getObject(
+      uri,
+      failureMessage: 'Failed to load support messages',
+    );
+    final messages = data['messages'];
+    if (messages is! List) throw const AppFailure.invalidResponse();
+    return messages;
+  }
+
+  Future<Map<String, dynamic>> sendSupportMessage({
+    required String conversationId,
+    required String body,
+  }) async {
+    final headers = await _getHeaders();
+    final clientMessageId =
+        'dn-${DateTime.now().microsecondsSinceEpoch}-${body.hashCode.toRadixString(16)}';
+    final response = await _send(
+      () => _client.post(
+        Uri.parse(
+          '${AppConfig.apiUrl}/support/conversations/$conversationId/messages',
+        ),
+        headers: headers,
+        body: jsonEncode({
+          'body': body,
+          'clientMessageId': clientMessageId,
+        }),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not send message',
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateSupportConversation({
+    required String conversationId,
+    required String action,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.patch(
+        Uri.parse('${AppConfig.apiUrl}/support/conversations/$conversationId'),
+        headers: headers,
+        body: jsonEncode({'action': action}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not update support conversation',
+      authenticated: true,
+    );
+  }
+
   void dispose() {
     _client.close();
   }

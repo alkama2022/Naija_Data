@@ -27,6 +27,7 @@ import 'package:data_naija_app/presentation/screens/signin_screen.dart';
 import 'package:data_naija_app/presentation/screens/signup_screen.dart';
 import 'package:data_naija_app/presentation/screens/splash_screen.dart';
 import 'package:data_naija_app/presentation/screens/success_screen.dart';
+import 'package:data_naija_app/presentation/screens/support_chat_screen.dart';
 import 'package:data_naija_app/presentation/screens/transaction_detail_screen.dart';
 import 'package:data_naija_app/presentation/screens/transactions_screen.dart';
 import 'package:data_naija_app/presentation/screens/wallet_screen.dart';
@@ -137,6 +138,7 @@ class _DataNaijaAppState extends State<DataNaijaApp>
             AppRoutes.notifications: (context) => const NotificationsScreen(),
             AppRoutes.profile: (context) => ProfileScreen(),
             AppRoutes.help: (context) => const HelpScreen(),
+            AppRoutes.supportChat: (context) => const SupportChatScreen(),
             AppRoutes.security: (context) => SecurityScreen(),
             AppRoutes.referral: (context) => ReferralScreen(),
             AppRoutes.kyc: (context) => KycScreen(),
