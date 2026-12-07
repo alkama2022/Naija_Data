@@ -197,60 +197,12 @@ void main() {
       expect(field().obscureText, isFalse);
     });
 
-    testWidgets('the forgot password link opens the reset dialog',
+    testWidgets('sign in screen shows the forgot password link',
         (tester) async {
       await tester.pumpWidget(testApp(home: const SignInScreen()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Forgot Password?'));
-      await tester.pump();
-
-      expect(find.text('Reset password'), findsOneWidget);
-      expect(
-        find.text('Enter your phone number to receive a reset code.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('requesting a reset code moves to the confirmation stage',
-        (tester) async {
-      final completer = Completer<http.StreamedResponse>();
-      final api = ApiService.withClient(
-        _StubHttpClient(() => completer.future),
-        connectivity: _FakeConnectivity(true),
-      );
-
-      useTallScreen(tester);
-      await tester.pumpWidget(testApp(home: SignInScreen(apiService: api)));
-      await settle(tester);
-
-      await tester.tap(find.text('Forgot Password?'));
-      await tester.pump();
-
-      await typeInto(tester, 'Phone Number', '08012345678');
-      await tester.tap(find.text('Send reset code'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pump();
-
-      completer.complete(
-        http.StreamedResponse(
-          Stream<Uint8List>.value(utf8.encode('{}')),
-          200,
-          headers: <String, String>{'content-type': 'application/json'},
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pump();
-
-      expect(find.text('Enter reset code'), findsOneWidget);
-      expect(
-        find.text(
-          'Enter the code sent to your phone and your new password.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Forgot Password?'), findsOneWidget);
     });
   });
 

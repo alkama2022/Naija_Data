@@ -68,17 +68,20 @@ class _AppBootstrapState extends State<AppBootstrap> {
         if (widget.initializeLocalState != null) {
           await widget.initializeLocalState!();
         } else {
-          await StorageService.init();
-          await AuthService.init();
+          // Storage and auth initialisation are independent, so load them in
+          // parallel to shorten the cold-start splash.
+          await Future.wait([
+            StorageService.init(),
+            AuthService.init(),
+          ]);
           appStore.restore();
           await _clearCustomerData();
         }
         _localReady = true;
       }
 
-      // Check connectivity before showing the app. This is what turns an
-      // offline launch into a clear message + Retry instead of a splash
-      // screen that never gets anywhere.
+      // Connectivity is independent of local state. Probe it now so the cache
+      // is warm for the session requests that follow.
       final online = await _connectivity.hasConnection(force: true);
       if (!online) {
         if (mounted) {
@@ -93,8 +96,13 @@ class _AppBootstrapState extends State<AppBootstrap> {
       final token = AuthService.token;
       if (token != null && token.isNotEmpty) {
         try {
-          await ApiService().verifySession();
-          final profile = await ApiService().getCurrentUser();
+          // These two calls hit independent endpoints, so run them in
+          // parallel to halve the round-trip time on cold start.
+          final results = await Future.wait([
+            ApiService().verifySession(),
+            ApiService().getCurrentUser(),
+          ]);
+          final profile = results[1] as Map<String, dynamic>;
           final user = profile['user'];
           if (user is! Map) {
             throw const AppFailure.invalidResponse();

@@ -53,8 +53,7 @@ void main() {
   });
 
   group('help', () {
-    testWidgets('shows only implemented support options',
-        (tester) async {
+    testWidgets('shows only implemented support options', (tester) async {
       await pump(tester, const HelpScreen());
 
       expect(find.text('Help & Support'), findsOneWidget);

@@ -12,8 +12,8 @@ import 'package:flutter/foundation.dart';
 class ConnectivityService {
   ConnectivityService({
     Future<bool> Function()? probe,
-    this.probeTimeout = const Duration(seconds: 4),
-    this.cacheDuration = const Duration(seconds: 5),
+    this.probeTimeout = const Duration(seconds: 2),
+    this.cacheDuration = const Duration(seconds: 10),
   }) : _probe = probe;
 
   /// The instance the app uses. Tests can replace this with a deterministic

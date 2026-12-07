@@ -29,7 +29,6 @@ class _SignInScreenState extends State<SignInScreen>
     with AppStateListener<SignInScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _rememberMe = true;
   bool _isLoading = false;
   String? _errorMessage;
   late final ApiService _apiService;
@@ -38,13 +37,43 @@ class _SignInScreenState extends State<SignInScreen>
   void initState() {
     super.initState();
     _apiService = widget.apiService ?? ApiService();
+    _loadRememberedCredentials();
   }
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
+  /// Fills the form from saved Remember Me credentials, if any.
+  Future<void> _loadRememberedCredentials() async {
+    await appStore.loadRememberedCredentials();
+    if (!mounted) return;
+    final phone = appStore.rememberedPhone;
+    final password = appStore.rememberedPassword;
+    if (phone != null && phone.isNotEmpty) {
+      _emailController.text = phone;
+    }
+    if (password != null && password.isNotEmpty) {
+      _passwordController.text = password;
+    }
+    setState(() {});
+  }
+
+  /// Signs in using saved credentials after a successful fingerprint check.
+  Future<void> _handleFingerprintSignIn() async {
+    final ok = await appStore.authenticateWithFingerprint();
+    if (!ok || !mounted) return;
+
+    final phone = appStore.rememberedPhone;
+    final password = appStore.rememberedPassword;
+    if (phone == null || password == null || phone.isEmpty || password.isEmpty) {
+      setState(() => _errorMessage = 'No saved credentials found.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _emailController.text = phone;
+      _passwordController.text = password;
+    });
+    await _performSignIn(phone, password);
   }
 
   Future<void> _handleSignIn() async {
@@ -66,6 +95,12 @@ class _SignInScreenState extends State<SignInScreen>
       return;
     }
 
+    await _performSignIn(identifier, password);
+  }
+
+  /// Shared sign-in logic: calls the API, saves Remember Me credentials, and
+  /// navigates home on success.
+  Future<void> _performSignIn(String identifier, String password) async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -92,6 +127,17 @@ class _SignInScreenState extends State<SignInScreen>
       appRepository.syncBackendWalletAndTransaction(
         newBalance: (userMap['balance'] as num?)?.toInt(),
       );
+
+      // Save credentials for Remember Me if the checkbox is checked.
+      if (appStore.rememberMe) {
+        await appStore.saveRememberedCredentials(
+          phone: identifier,
+          password: password,
+        );
+      } else {
+        await appStore.clearRememberedCredentials();
+      }
+
       appStore.setSignedIn(true);
       if (mounted) {
         Navigator.of(context).pushReplacementNamed(AppRoutes.home);
@@ -111,6 +157,10 @@ class _SignInScreenState extends State<SignInScreen>
   /// Two-step password reset through the backend:
   /// 1. request a reset OTP by phone (`POST /api/auth/password/forgot`)
   /// 2. confirm with the OTP and a new password (`POST /api/auth/password/reset`).
+  ///
+  /// When the SMS provider is not configured (dev only), the backend returns
+  /// a `devOtp` in the response. We surface it to the user so the flow stays
+  /// testable without a live SMS gateway.
   Future<void> _showResetPasswordDialog() async {
     String phone = '';
     String otp = '';
@@ -118,6 +168,7 @@ class _SignInScreenState extends State<SignInScreen>
     bool confirming = false;
     bool loading = false;
     String? error;
+    String? devOtp;
     final phoneController = TextEditingController();
     final otpController = TextEditingController();
     final passwordController = TextEditingController();
@@ -128,6 +179,7 @@ class _SignInScreenState extends State<SignInScreen>
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
+            final devOtpCode = devOtp;
             return AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -139,11 +191,9 @@ class _SignInScreenState extends State<SignInScreen>
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              content: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (error != null) ...[
                     Text(
@@ -151,6 +201,17 @@ class _SignInScreenState extends State<SignInScreen>
                       style: const TextStyle(
                         fontSize: 13,
                         color: Colors.red,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (devOtpCode != null && devOtpCode.isNotEmpty) ...[
+                    Text(
+                      'Dev OTP: $devOtpCode',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0A7A4C),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -202,7 +263,6 @@ class _SignInScreenState extends State<SignInScreen>
                   ],
                 ],
               ),
-              ),
               actions: [
                 TextButton(
                   onPressed:
@@ -212,6 +272,7 @@ class _SignInScreenState extends State<SignInScreen>
                 AppButton(
                   enabled: !loading,
                   onPressed: () async {
+                    if (!dialogContext.mounted) return;
                     setDialogState(() {
                       loading = true;
                       error = null;
@@ -220,21 +281,33 @@ class _SignInScreenState extends State<SignInScreen>
                       if (!confirming) {
                         final p = phone.trim();
                         if (!isValidNigerianPhone(p)) {
+                          if (!dialogContext.mounted) return;
                           setDialogState(() {
                             loading = false;
                             error = 'Enter a valid Nigerian phone number.';
                           });
                           return;
                         }
-                        await _apiService.requestPasswordReset(p);
-                        if (!mounted) return;
+                        final data =
+                            await _apiService.requestPasswordReset(p);
+                        if (!dialogContext.mounted) return;
+                        devOtp =
+                            data['devOtp'] is String
+                                ? data['devOtp'] as String
+                                : null;
+                        final otpCode = devOtp;
+                        if (otpCode != null && otpCode.isNotEmpty) {
+                          otp = otpCode;
+                        }
                         setDialogState(() {
                           loading = false;
                           confirming = true;
                           phone = p;
                         });
                       } else {
-                        if (otp.trim().isEmpty || newPassword.length < 6) {
+                        if (otp.trim().isEmpty ||
+                            newPassword.length < 6) {
+                          if (!dialogContext.mounted) return;
                           setDialogState(() {
                             loading = false;
                             error =
@@ -259,7 +332,7 @@ class _SignInScreenState extends State<SignInScreen>
                         );
                       }
                     } catch (e) {
-                      if (!mounted) return;
+                      if (!dialogContext.mounted) return;
                       setDialogState(() {
                         loading = false;
                         error = AppFailure.from(e).message;
@@ -278,6 +351,7 @@ class _SignInScreenState extends State<SignInScreen>
         );
       },
     );
+
     phoneController.dispose();
     otpController.dispose();
     passwordController.dispose();
@@ -349,8 +423,8 @@ class _SignInScreenState extends State<SignInScreen>
                   // space that is left over.
                   Expanded(
                     child: CheckboxRow(
-                      value: _rememberMe,
-                      onChanged: (v) => setState(() => _rememberMe = v),
+                      value: appStore.rememberMe,
+                      onChanged: (v) => appStore.setRememberMe(v ?? false),
                       title: 'Remember me',
                     ),
                   ),
@@ -361,6 +435,15 @@ class _SignInScreenState extends State<SignInScreen>
                   ),
                 ],
               ),
+              if (appStore.rememberedPhone != null &&
+                  appStore.rememberedPassword != null &&
+                  appStore.fingerprintEnabled) ...[
+                const SizedBox(height: 10),
+                AppButton(
+                  onPressed: _isLoading ? null : _handleFingerprintSignIn,
+                  child: const Text('Sign in with fingerprint'),
+                ),
+              ],
               const SizedBox(height: 14),
               if (_errorMessage != null) ...[
                 AppErrorBanner(message: _errorMessage!),

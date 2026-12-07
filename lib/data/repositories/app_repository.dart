@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:data_naija_app/core/utils/storage_service.dart';
 import 'package:data_naija_app/data/mock/mock_data.dart';
@@ -130,7 +131,12 @@ class AppRepository extends ChangeNotifier {
     return id;
   }
 
-  String _newRef(int id) => 'DN${id.toString().padLeft(12, '0')}';
+  static final Random _random = Random.secure();
+
+  static String _newRef() {
+    final bytes = List<int>.generate(8, (_) => _random.nextInt(256));
+    return 'DN${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join().toUpperCase()}';
+  }
 
   TransactionModel _record({
     required String title,
@@ -151,7 +157,7 @@ class AppRepository extends ChangeNotifier {
       amount: amount,
       status: status,
       phone: phone,
-      ref: ref ?? _newRef(id),
+      ref: ref ?? _newRef(),
       typeKey: typeKey,
     );
     _transactions.insert(0, transaction);

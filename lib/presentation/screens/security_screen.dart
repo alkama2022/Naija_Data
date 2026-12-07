@@ -1,11 +1,13 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/utils/biometric_auth.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
+import 'package:data_naija_app/presentation/widgets/app_error_banner.dart';
 import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
 
-/// Security screen — unsupported biometrics and local balance visibility.
+/// Security screen — fingerprint / Face ID sign-in and balance visibility.
 class SecurityScreen extends StatefulWidget {
   const SecurityScreen({super.key});
 
@@ -15,8 +17,40 @@ class SecurityScreen extends StatefulWidget {
 
 class _SecurityScreenState extends State<SecurityScreen>
     with AppStateListener<SecurityScreen> {
+  bool _checkingBiometrics = true;
+  bool _biometricsAvailable = false;
+  String? _errorMessage;
+
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    _checkBiometrics();
+  }
+
+  Future<void> _checkBiometrics() async {
+    final available = await BiometricAuth.instance.isDeviceSupported;
+    if (!mounted) return;
+    setState(() {
+      _biometricsAvailable = available;
+      _checkingBiometrics = false;
+    });
+  }
+
+  Future<void> _toggleFingerprint(bool value) async {
+    setState(() => _errorMessage = null);
+
+    if (value && !_biometricsAvailable) {
+      setState(() {
+        _errorMessage =
+            'No fingerprint or face sensor found on this device.';
+        appStore.setFingerprintEnabled(false);
+      });
+      return;
+    }
+
+    await appStore.setFingerprintEnabled(value);
+  }
+
     return Scaffold(
       backgroundColor: kBackground,
       body: SafeArea(
@@ -48,6 +82,10 @@ class _SecurityScreenState extends State<SecurityScreen>
                 ],
               ),
               const SizedBox(height: 16),
+              if (_errorMessage != null) ...[
+                AppErrorBanner(message: _errorMessage!),
+                const SizedBox(height: 12),
+              ],
               AppCard(
                 padding: const EdgeInsets.all(0),
                 child: Column(
@@ -55,9 +93,9 @@ class _SecurityScreenState extends State<SecurityScreen>
                     ...[
                       {
                         'ab': 'FP',
-                        'name': 'Fingerprint',
-                        'sub':
-                            'Fingerprint sign-in and purchase approval are unavailable',
+                        'name': 'Fingerprint sign-in',
+                        'sub': fpSubtitle,
+                        'available': _biometricsAvailable,
                       },
                       {
                         'ab': 'N',
@@ -67,6 +105,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                     ].map((r) {
                       final isFp = r['ab'] == 'FP';
                       final isActive = !isFp && !appStore.balanceHidden;
+                      final fpAvailable = isFp ? r['available'] as bool : true;
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -107,10 +146,13 @@ class _SecurityScreenState extends State<SecurityScreen>
                           ),
                         ),
                         trailing: Switch(
-                          value: isActive,
+                          value: isFp ? fpEnabled : !appStore.balanceHidden,
                           onChanged: isFp
-                              ? null
-                              : (value) => appStore.setBalanceHidden(!value),
+                              ? (!_checkingBiometrics && fpAvailable
+                                  ? (value) => _toggleFingerprint(value)
+                                  : null)
+                              : (value) =>
+                                  appStore.setBalanceHidden(!value),
                           activeThumbColor: kAccent,
                         ),
                       );
@@ -118,6 +160,17 @@ class _SecurityScreenState extends State<SecurityScreen>
                   ],
                 ),
               ),
+              if (_checkingBiometrics)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(
+                    child: SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
             ],
           ),

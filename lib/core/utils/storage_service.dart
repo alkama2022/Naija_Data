@@ -28,6 +28,7 @@ class StorageService {
   static const String _kThemeAccent = 'theme_accent';
   static const String _kIsSignedIn = 'is_signed_in';
   static const String _kBalanceHidden = 'balance_hidden';
+  static const String _kFingerprintEnabled = 'fingerprint_enabled';
 
   // ── Onboarding ──────────────────────────────────────────────────────
 
@@ -67,6 +68,15 @@ class StorageService {
     final prefs = _prefs;
     if (prefs == null) return;
     await prefs.setBool(_kBalanceHidden, value);
+  }
+
+  // ── Fingerprint ─────────────────────────────────────────────────────
+
+  static bool get fingerprintEnabled => _p.getBool(_kFingerprintEnabled) ?? false;
+  static Future<void> setFingerprintEnabled(bool value) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.setBool(_kFingerprintEnabled, value);
   }
 
   // ── Generic values ──────────────────────────────────────────────────

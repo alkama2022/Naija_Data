@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show Color;
 
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/utils/auth_service.dart';
+import 'package:data_naija_app/core/utils/biometric_auth.dart';
 import 'package:data_naija_app/core/utils/storage_service.dart';
 import 'package:data_naija_app/data/repositories/app_repository.dart';
 import 'package:data_naija_app/data/repositories/auto_buy_repository.dart';
@@ -67,6 +69,75 @@ class AppStore extends ChangeNotifier {
   void setFingerprintEnabled(bool value) {
     if (_fingerprintEnabled == value) return;
     _fingerprintEnabled = value;
+    unawaited(StorageService.setFingerprintEnabled(value));
+    notifyListeners();
+  }
+
+  /// Authenticates with biometrics (Touch ID / Face ID / fingerprint).
+  ///
+  /// Returns `true` when biometric authentication succeeded.
+  Future<bool> authenticateWithFingerprint() async {
+    if (!_fingerprintEnabled) return false;
+    return BiometricAuth.instance.authenticate(
+      localizedReason:
+          'Use ${await BiometricAuth.instance.biometricName} to sign in to DataNaija',
+      persistAcrossBackgrounding: true,
+    );
+  }
+
+  // ── Remember Me ───────────────────────────────────────────────────────
+
+  bool _rememberMe = false;
+  bool get rememberMe => _rememberMe;
+
+  String? _rememberedPhone;
+  String? get rememberedPhone => _rememberedPhone;
+
+  String? _rememberedPassword;
+  String? get rememberedPassword => _rememberedPassword;
+
+  void setRememberMe(bool value) {
+    if (_rememberMe == value) return;
+    _rememberMe = value;
+    notifyListeners();
+  }
+
+  /// Loads remembered credentials from secure storage.
+  Future<void> loadRememberedCredentials() async {
+    final creds = await AuthService.getRememberedCredentials();
+    if (creds != null) {
+      _rememberedPhone = creds['phone'];
+      _rememberedPassword = creds['password'];
+      _rememberMe = true;
+    } else {
+      _rememberedPhone = null;
+      _rememberedPassword = null;
+      _rememberMe = false;
+    }
+    notifyListeners();
+  }
+
+  /// Saves the phone and password for Remember Me.
+  Future<void> saveRememberedCredentials({
+    required String phone,
+    required String password,
+  }) async {
+    await AuthService.saveRememberedCredentials(
+      phone: phone,
+      password: password,
+    );
+    _rememberedPhone = phone;
+    _rememberedPassword = password;
+    _rememberMe = true;
+    notifyListeners();
+  }
+
+  /// Clears saved Remember Me credentials.
+  Future<void> clearRememberedCredentials() async {
+    await AuthService.clearRememberedCredentials();
+    _rememberedPhone = null;
+    _rememberedPassword = null;
+    _rememberMe = false;
     notifyListeners();
   }
 
@@ -113,7 +184,7 @@ class AppStore extends ChangeNotifier {
     _onboardingSeen = StorageService.onboardingSeen;
     _isSignedIn = StorageService.isSignedIn;
     _kycVerified = false;
-    _fingerprintEnabled = false;
+    _fingerprintEnabled = StorageService.fingerprintEnabled;
     _balanceHidden = StorageService.balanceHidden;
     _accentIndex = _indexForHex(StorageService.themeAccent);
     accentIndexNotifier.value = _accentIndex;
@@ -141,6 +212,9 @@ class AppStore extends ChangeNotifier {
     _accentIndex = 0;
     accentIndexNotifier.value = 0;
     _onboardingSeen = false;
+    _rememberMe = false;
+    _rememberedPhone = null;
+    _rememberedPassword = null;
     _selectedNetwork = 'MTN';
     _phone = '';
     _dataType = 'SME';
@@ -274,11 +348,16 @@ class AppStore extends ChangeNotifier {
     _kycVerified = false;
     _fingerprintEnabled = false;
     _balanceHidden = false;
+    _rememberMe = false;
+    _rememberedPhone = null;
+    _rememberedPassword = null;
     _kycId = '';
     _phone = '';
     _selectedPlanId = null;
     _purchaseIdempotencyKey = null;
     unawaited(StorageService.setSignedIn(false));
+    unawaited(StorageService.setFingerprintEnabled(false));
+    unawaited(AuthService.clearRememberedCredentials());
     unawaited(StorageService.setBalanceHidden(false));
     notifyListeners();
   }

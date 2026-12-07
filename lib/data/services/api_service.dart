@@ -42,7 +42,7 @@ class ApiService {
   final ConnectivityService _connectivity;
 
   /// A slow request must never leave the customer staring at a spinner.
-  static const Duration requestTimeout = Duration(seconds: 45);
+  static const Duration requestTimeout = Duration(seconds: 20);
 
   Future<Map<String, String>> _getHeaders({bool includeAuth = true}) async {
     final headers = <String, String>{
