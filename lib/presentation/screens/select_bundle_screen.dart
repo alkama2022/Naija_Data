@@ -2,14 +2,43 @@ import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/data/models/data_plan.dart';
+import 'package:data_naija_app/data/models/network.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_link_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
 import 'package:flutter/material.dart';
+
+// Default networks used as fallback when the API returns none.
+// Mirrors the networks seeded in the backend database.
+final List<NetworkModel> _defaultNetworks = const [
+  NetworkModel(
+    name: 'MTN',
+    abbreviation: 'MTN',
+    bgColor: Color(0xFF0A7A4C),
+    fgColor: Color(0xFFFFFFFF),
+  ),
+  NetworkModel(
+    name: 'Airtel',
+    abbreviation: 'Ai',
+    bgColor: Color(0xFFE40000),
+    fgColor: Color(0xFFFFFFFF),
+  ),
+  NetworkModel(
+    name: 'Glo',
+    abbreviation: 'glo',
+    bgColor: Color(0xFF17A34A),
+    fgColor: Color(0xFFFFFFFF),
+  ),
+  NetworkModel(
+    name: '9mobile',
+    abbreviation: '9m',
+    bgColor: Color(0xFF1F2937),
+    fgColor: Color(0xFFB7F34A),
+  ),
+];
 
 /// Select Data Bundle screen — Step 2: choose data type and plan.
 class SelectBundleScreen extends StatefulWidget {
@@ -27,6 +56,7 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
   List<DataPlanModel> _plans = const [];
   bool _loading = true;
   String? _error;
+  String? _networkError;
 
   List<String> get _types =>
       _plans.map((plan) => plan.type).whereType<String>().toSet().toList();
@@ -37,7 +67,58 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
   @override
   void initState() {
     super.initState();
+    _loadNetworks();
     _loadPlans();
+  }
+
+  Future<void> _loadNetworks() async {
+    setState(() {
+      _loading = true;
+      _networkError = null;
+    });
+    try {
+      final rows = await _api.getNetworks();
+      final networks = rows
+          .map((row) => NetworkModel.fromBackend(
+                Map<String, dynamic>.from(row as Map),
+              ))
+          .where((network) => network.name.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        // Store the first valid network name as default selection
+        if (appStore.selectedNetwork.isEmpty && networks.isNotEmpty) {
+          appStore.setSelectedNetwork(networks.first.name);
+        } else if (networks.any((n) => n.name == appStore.selectedNetwork)) {
+          // Keep existing selection if it's still valid
+        }
+        _networkError = networks.isEmpty
+            ? 'No mobile networks are currently available.'
+            : null;
+        _loading = false;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _networkError = failure.message;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _networkError = 'Could not load mobile networks. Please try again.';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Initialize network selection on first build
+    if (_networkError == null && _loading) {
+      _loadNetworks();
+    }
   }
 
   Future<void> _loadPlans() async {
@@ -96,11 +177,19 @@ class _SelectBundleScreenState extends State<SelectBundleScreen>
 
   @override
   Widget build(BuildContext context) {
-    final net = MockData.networks.firstWhere(
+    // Find network info from the default networks; fall back to MTN defaults.
+    final net = _defaultNetworks.firstWhere(
       (n) => n.name == appStore.selectedNetwork,
+      orElse: () => NetworkModel(
+        name: appStore.selectedNetwork,
+        bgColor: Color(0xFF0A7A4C),
+        fgColor: Color(0xFFFFFFFF),
+        abbreviation: 'M',
+      ),
     );
-    final description = MockData.dataTypes[appStore.dataType]?.description ??
-        'Choose an available bundle for your selected network.';
+    final description = appStore.dataType.isNotEmpty
+        ? 'Choose an available bundle for your selected network.'
+        : 'Choose data type';
 
     return Scaffold(
       backgroundColor: kBackground,

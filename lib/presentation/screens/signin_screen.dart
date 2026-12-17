@@ -8,8 +8,8 @@ import 'package:data_naija_app/presentation/widgets/app_error_banner.dart';
 import 'package:data_naija_app/presentation/widgets/app_input.dart';
 import 'package:data_naija_app/presentation/widgets/app_link_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_logo.dart';
-import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
+import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/checkbox_row.dart';
 import 'package:flutter/material.dart';
 
@@ -29,6 +29,8 @@ class _SignInScreenState extends State<SignInScreen>
     with AppStateListener<SignInScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  String _confirmPassword = '';
+  final _confirmPasswordController = TextEditingController();
   bool _isLoading = false;
   String? _errorMessage;
   late final ApiService _apiService;
@@ -60,20 +62,21 @@ class _SignInScreenState extends State<SignInScreen>
     final ok = await appStore.authenticateWithFingerprint();
     if (!ok || !mounted) return;
 
+    // Save credentials for future fingerprint logins (Remember Me equivalent).
+    await appStore.saveRememberedCredentials(
+      phone: appStore.rememberedPhone ?? '',
+      password: appStore.rememberedPassword ?? '',
+    );
+
+    // Perform sign in with the remembered credentials.
     final phone = appStore.rememberedPhone;
     final password = appStore.rememberedPassword;
-    if (phone == null || password == null || phone.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'No saved credentials found.');
-      return;
+    if (phone != null &&
+        password != null &&
+        phone.isNotEmpty &&
+        password.isNotEmpty) {
+      await _performSignIn(phone, password);
     }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-      _emailController.text = phone;
-      _passwordController.text = password;
-    });
-    await _performSignIn(phone, password);
   }
 
   Future<void> _handleSignIn() async {
@@ -250,6 +253,7 @@ class _SignInScreenState extends State<SignInScreen>
                       label: 'Reset Code',
                       hint: '6-digit code',
                       keyboardType: TextInputType.number,
+                      maxLength: 6,
                       onChanged: (value) => otp = value,
                     ),
                     const SizedBox(height: 10),
@@ -259,6 +263,14 @@ class _SignInScreenState extends State<SignInScreen>
                       hint: 'At least 6 characters',
                       obscureText: true,
                       onChanged: (value) => newPassword = value,
+                    ),
+                    const SizedBox(height: 8),
+                    AppInput(
+                      controller: _confirmPasswordController,
+                      label: 'Confirm Password',
+                      hint: 'At least 6 characters',
+                      obscureText: true,
+                      onChanged: (value) => _confirmPassword = value,
                     ),
                   ],
                 ],
@@ -288,13 +300,11 @@ class _SignInScreenState extends State<SignInScreen>
                           });
                           return;
                         }
-                        final data =
-                            await _apiService.requestPasswordReset(p);
+                        final data = await _apiService.requestPasswordReset(p);
                         if (!dialogContext.mounted) return;
-                        devOtp =
-                            data['devOtp'] is String
-                                ? data['devOtp'] as String
-                                : null;
+                        devOtp = data['devOtp'] is String
+                            ? data['devOtp'] as String
+                            : null;
                         final otpCode = devOtp;
                         if (otpCode != null && otpCode.isNotEmpty) {
                           otp = otpCode;
@@ -306,12 +316,15 @@ class _SignInScreenState extends State<SignInScreen>
                         });
                       } else {
                         if (otp.trim().isEmpty ||
-                            newPassword.length < 6) {
+                            otp.trim().length != 6 ||
+                            newPassword.length < 6 ||
+                            _confirmPassword.length < 6 ||
+                            newPassword != _confirmPassword) {
                           if (!dialogContext.mounted) return;
                           setDialogState(() {
                             loading = false;
                             error =
-                                'Enter the reset code and a new password (6+ characters).';
+                                'Enter a 6-digit reset code and confirm new password (6+ characters) matching.';
                           });
                           return;
                         }
@@ -355,6 +368,7 @@ class _SignInScreenState extends State<SignInScreen>
     phoneController.dispose();
     otpController.dispose();
     passwordController.dispose();
+    _confirmPasswordController.dispose();
   }
 
   @override
@@ -424,7 +438,7 @@ class _SignInScreenState extends State<SignInScreen>
                   Expanded(
                     child: CheckboxRow(
                       value: appStore.rememberMe,
-                      onChanged: (v) => appStore.setRememberMe(v ?? false),
+                      onChanged: (v) => appStore.setRememberMe(v),
                       title: 'Remember me',
                     ),
                   ),
@@ -435,9 +449,7 @@ class _SignInScreenState extends State<SignInScreen>
                   ),
                 ],
               ),
-              if (appStore.rememberedPhone != null &&
-                  appStore.rememberedPassword != null &&
-                  appStore.fingerprintEnabled) ...[
+              if (appStore.fingerprintEnabled) ...[
                 const SizedBox(height: 10),
                 AppButton(
                   onPressed: _isLoading ? null : _handleFingerprintSignIn,

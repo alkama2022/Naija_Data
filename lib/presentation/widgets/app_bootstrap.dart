@@ -50,8 +50,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
   }
 
   Future<void> _start() async {
-    // A Retry tap while a start is already running must not create a second
-    // initialisation (and a second set of backend calls).
     if (_starting) return;
     _starting = true;
     _retrying = true;
@@ -68,20 +66,19 @@ class _AppBootstrapState extends State<AppBootstrap> {
         if (widget.initializeLocalState != null) {
           await widget.initializeLocalState!();
         } else {
-          // Storage and auth initialisation are independent, so load them in
-          // parallel to shorten the cold-start splash.
           await Future.wait([
             StorageService.init(),
             AuthService.init(),
           ]);
           appStore.restore();
-          await _clearCustomerData();
+          // Load persisted Remember Me credentials so the sign-in screen can
+          // pre-fill and biometric sign-in works. Only clear customer *wallet*
+          // data when no token is present (unsigned-out session).
+          await appStore.loadRememberedCredentials();
         }
         _localReady = true;
       }
 
-      // Connectivity is independent of local state. Probe it now so the cache
-      // is warm for the session requests that follow.
       final online = await _connectivity.hasConnection(force: true);
       if (!online) {
         if (mounted) {
@@ -90,17 +87,13 @@ class _AppBootstrapState extends State<AppBootstrap> {
         return;
       }
 
-      // If a token was saved, confirm it is still accepted by the backend
-      // before any protected screen can be shown. A 401/403 clears the token
-      // and falls through to the normal signed-out flow.
       final token = AuthService.token;
       if (token != null && token.isNotEmpty) {
         try {
-          // These two calls hit independent endpoints, so run them in
-          // parallel to halve the round-trip time on cold start.
+          final api = ApiService();
           final results = await Future.wait([
-            ApiService().verifySession(),
-            ApiService().getCurrentUser(),
+            api.verifySession(),
+            api.getCurrentUser(),
           ]);
           final profile = results[1] as Map<String, dynamic>;
           final user = profile['user'];
@@ -109,9 +102,8 @@ class _AppBootstrapState extends State<AppBootstrap> {
           }
           final userMap = Map<String, dynamic>.from(user);
           appStore.setKycVerified(userMap['kycVerified'] == true);
-          appStore.setFingerprintEnabled(
-            userMap['fingerprintEnabled'] == true,
-          );
+          // Respect server-side security preferences so toggles survive restarts.
+          appStore.setFingerprintEnabled(userMap['fingerprintEnabled'] == true);
           appStore.setBalanceHidden(userMap['balanceHidden'] == true);
           appRepository.syncBackendWalletAndTransaction(
             newBalance: (userMap['balance'] as num?)?.toInt(),
@@ -120,14 +112,26 @@ class _AppBootstrapState extends State<AppBootstrap> {
           appStore.setSignedIn(true);
         } on AppFailure catch (failure) {
           if (failure.isUnauthorized) {
+            // Token rejected: clear only the session and wallet — keep
+            // Remember Me credentials so auto sign-in can recover.
             await AuthService.clearAuth();
-            await _clearCustomerData();
+            await _clearSessionData();
           } else {
             rethrow;
           }
         }
       } else {
+        // No token: clear wallet data but preserve Remember Me credentials.
+        await _clearSessionData();
         appStore.setSignedIn(false);
+
+        // Auto sign-in with remembered credentials if available.
+        if (appStore.rememberedPhone != null &&
+            appStore.rememberedPassword != null &&
+            appStore.rememberedPhone!.isNotEmpty &&
+            appStore.rememberedPassword!.isNotEmpty) {
+          await _tryAutoSignIn();
+        }
       }
 
       if (mounted) {
@@ -147,8 +151,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (!mounted) return;
       setState(() {
         _status = _BootstrapStatus.failed;
-        _errorMessage =
-            'We could not finish loading the app. Please try again.';
+        _errorMessage = 'We could not finish loading the app. Please try again.';
       });
     } finally {
       _starting = false;
@@ -156,8 +159,32 @@ class _AppBootstrapState extends State<AppBootstrap> {
     }
   }
 
-  Future<void> _clearCustomerData() async {
-    appStore.clearCustomerData();
+  /// Signs in automatically with the remembered phone + password and
+  /// navigates the app to the signed-in state.
+  Future<void> _tryAutoSignIn() async {
+    try {
+      final phone = appStore.rememberedPhone!;
+      final password = appStore.rememberedPassword!;
+      final api = ApiService();
+      final result = await api.signIn(phone, password);
+      final user = result['user'];
+      final userMap =
+          user is Map ? Map<String, dynamic>.from(user) : <String, dynamic>{};
+      appStore.setKycVerified(userMap['kycVerified'] == true);
+      appStore.setFingerprintEnabled(userMap['fingerprintEnabled'] == true);
+      appStore.setBalanceHidden(userMap['balanceHidden'] == true);
+      appRepository.syncBackendWalletAndTransaction(
+        newBalance: (userMap['balance'] as num?)?.toInt(),
+      );
+      appStore.setSignedIn(true);
+    } catch (_) {
+      // Auto sign-in is best-effort; if it fails the user signs in manually.
+    }
+  }
+
+  /// Clears wallet/transaction state without touching Remember Me credentials
+  /// or security preferences.
+  Future<void> _clearSessionData() async {
     await appRepository.clearCustomerData();
     await autoBuyRepository.clearCustomerData();
   }
@@ -190,8 +217,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
         content = const LoadingView();
     }
 
-    // The loading/offline views are shown in a real MaterialApp so they use
-    // the same theme, typography and accent color as the rest of the app.
     return MaterialApp(
       title: 'DataNaija',
       debugShowCheckedModeBanner: false,

@@ -14,6 +14,7 @@ dependencies:
   url_launcher: ^6.3.1
   http: ^1.2.2
   dio: ^5.7.0
+  # dio kept in pubspec but all HTTP is routed through package:http (ApiService).
   share_plus: ^10.1.4
   flutter_secure_storage: ^9.2.4
   local_auth: ^3.0.2

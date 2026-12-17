@@ -4,8 +4,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class AuthService {
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';
+  // Remember Me stores the phone only — NEVER the raw password.
+  // Auto sign-in uses the saved token; if the token is expired the user
+  // signs in manually. The phone is kept only for pre-filling the form.
   static const String _rememberedPhoneKey = 'remembered_phone';
-  static const String _rememberedPasswordKey = 'remembered_password';
 
   static String? _token;
   static final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
@@ -44,28 +46,28 @@ class AuthService {
     return {'Authorization': 'Bearer $_token'};
   }
 
-  // ── Remember Me credentials (encrypted, local only) ──
+  // ── Remember Me – phone only (no password stored) ────────────────
 
-  /// Saves the phone and password for the Remember Me feature.
+  /// Saves the phone number for Remember Me form pre-filling.
+  /// The password is never persisted; authentication uses the JWT token.
   static Future<void> saveRememberedCredentials({
     required String phone,
-    required String password,
+    // password parameter accepted for API compatibility but discarded
+    String? password,
   }) async {
     await _secureStorage.write(key: _rememberedPhoneKey, value: phone);
-    await _secureStorage.write(key: _rememberedPasswordKey, value: password);
   }
 
-  /// Returns the remembered phone and password, or null if none are saved.
+  /// Returns the remembered phone number, or null if none is saved.
   static Future<Map<String, String>?> getRememberedCredentials() async {
     final phone = await _secureStorage.read(key: _rememberedPhoneKey);
-    final password = await _secureStorage.read(key: _rememberedPasswordKey);
-    if (phone == null || password == null) return null;
-    return {'phone': phone, 'password': password};
+    if (phone == null || phone.isEmpty) return null;
+    // Return only the phone; callers that expected a password will get null.
+    return {'phone': phone};
   }
 
-  /// Clears saved Remember Me credentials.
+  /// Clears Remember Me data.
   static Future<void> clearRememberedCredentials() async {
     await _secureStorage.delete(key: _rememberedPhoneKey);
-    await _secureStorage.delete(key: _rememberedPasswordKey);
   }
 }

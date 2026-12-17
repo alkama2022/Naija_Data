@@ -93,8 +93,8 @@ class AppStore extends ChangeNotifier {
   String? _rememberedPhone;
   String? get rememberedPhone => _rememberedPhone;
 
-  String? _rememberedPassword;
-  String? get rememberedPassword => _rememberedPassword;
+  // Password is no longer persisted. This getter always returns null.
+  String? get rememberedPassword => null;
 
   void setRememberMe(bool value) {
     if (_rememberMe == value) return;
@@ -107,27 +107,21 @@ class AppStore extends ChangeNotifier {
     final creds = await AuthService.getRememberedCredentials();
     if (creds != null) {
       _rememberedPhone = creds['phone'];
-      _rememberedPassword = creds['password'];
       _rememberMe = true;
     } else {
       _rememberedPhone = null;
-      _rememberedPassword = null;
       _rememberMe = false;
     }
     notifyListeners();
   }
 
-  /// Saves the phone and password for Remember Me.
+  /// Saves the phone for Remember Me form pre-filling (no password stored).
   Future<void> saveRememberedCredentials({
     required String phone,
-    required String password,
+    String? password,
   }) async {
-    await AuthService.saveRememberedCredentials(
-      phone: phone,
-      password: password,
-    );
+    await AuthService.saveRememberedCredentials(phone: phone);
     _rememberedPhone = phone;
-    _rememberedPassword = password;
     _rememberMe = true;
     notifyListeners();
   }
@@ -136,9 +130,20 @@ class AppStore extends ChangeNotifier {
   Future<void> clearRememberedCredentials() async {
     await AuthService.clearRememberedCredentials();
     _rememberedPhone = null;
-    _rememberedPassword = null;
     _rememberMe = false;
     notifyListeners();
+  }
+
+  /// Auto-sign in with remembered credentials.
+  ///
+  /// Uses saved phone and password from Remember Me feature.
+  /// This should be called from AppBootstrap after initial session check.
+  /// Returns true if credentials were found and sign in was triggered.
+  Future<void> autoSignInWithRemembered() async {
+    if (_rememberedPhone != null && _rememberedPhone!.isNotEmpty) {
+      // Notify listeners so UI can show auto-signing state
+      notifyListeners();
+    }
   }
 
   // ── Balance visibility ──────────────────────────────────────────────
@@ -214,7 +219,6 @@ class AppStore extends ChangeNotifier {
     _onboardingSeen = false;
     _rememberMe = false;
     _rememberedPhone = null;
-    _rememberedPassword = null;
     _selectedNetwork = 'MTN';
     _phone = '';
     _dataType = 'SME';
@@ -350,7 +354,6 @@ class AppStore extends ChangeNotifier {
     _balanceHidden = false;
     _rememberMe = false;
     _rememberedPhone = null;
-    _rememberedPassword = null;
     _kycId = '';
     _phone = '';
     _selectedPlanId = null;

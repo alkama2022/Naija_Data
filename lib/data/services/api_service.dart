@@ -143,7 +143,7 @@ class ApiService {
     final response = await _send(() => _client.get(uri, headers: headers));
     final data = _decodeMap(response);
 
-    if (response.statusCode == 200) return data;
+    if (response.statusCode == 200 || response.statusCode == 202) return data;
     throw _failureFromResponse(
       response,
       data,
@@ -255,6 +255,8 @@ class ApiService {
   Future<Map<String, dynamic>> updateProfile({
     String? fullName,
     String? email,
+    bool? fingerprintEnabled,
+    bool? balanceHidden,
   }) async {
     final headers = await _getHeaders();
     final response = await _send(
@@ -264,6 +266,8 @@ class ApiService {
         body: jsonEncode({
           if (fullName != null) 'fullName': fullName,
           if (email != null) 'email': email,
+          if (fingerprintEnabled != null) 'fingerprintEnabled': fingerprintEnabled,
+          if (balanceHidden != null) 'balanceHidden': balanceHidden,
         }),
       ),
     );
@@ -548,6 +552,27 @@ class ApiService {
     return notifications;
   }
 
+  Future<Map<String, dynamic>> reconcileOrder({
+    required String reference,
+  }) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/purchase/reconcile'),
+        headers: headers,
+        body: jsonEncode({'reference': reference}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not reconcile transaction',
+      authenticated: true,
+    );
+  }
+
   Future<Map<String, dynamic>> purchaseDataBundle({
     required String network,
     required String type,
@@ -663,7 +688,7 @@ class ApiService {
       ),
     );
     final data = _decodeMap(response);
-    if (response.statusCode == 200) return data;
+    if (response.statusCode == 200 || response.statusCode == 202) return data;
     throw _failureFromResponse(
       response,
       data,
@@ -961,6 +986,58 @@ class ApiService {
       response,
       data,
       fallback: 'Could not update support conversation',
+      authenticated: true,
+    );
+  }
+
+  /// Saves a phone number for the authenticated customer.
+  /// Body: { phone, label }
+  Future<Map<String, dynamic>> savePhone(
+      {required String phone, required String label}) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.post(
+        Uri.parse('${AppConfig.apiUrl}/saved-phones'),
+        headers: headers,
+        body: jsonEncode({'phone': phone, 'label': label}),
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200 || response.statusCode == 201) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not save phone number',
+      authenticated: true,
+    );
+  }
+
+  /// Returns all saved phone numbers for the authenticated customer.
+  Future<List<dynamic>> getSavedPhones() async {
+    final data = await _getObject(
+      Uri.parse('${AppConfig.apiUrl}/saved-phones'),
+      failureMessage: 'Failed to load saved phone numbers',
+    );
+    final phones = data['savedPhones'];
+    if (phones is! List) throw const AppFailure.invalidResponse();
+    return phones;
+  }
+
+  /// Deletes a saved phone number by its ID.
+  Future<Map<String, dynamic>> deleteSavedPhone({required String id}) async {
+    final headers = await _getHeaders();
+    final response = await _send(
+      () => _client.delete(
+        Uri.parse('${AppConfig.apiUrl}/saved-phones/$id'),
+        headers: headers,
+      ),
+    );
+    final data = _decodeMap(response);
+    if (response.statusCode == 200) return data;
+    throw _failureFromResponse(
+      response,
+      data,
+      fallback: 'Could not delete saved phone number',
       authenticated: true,
     );
   }

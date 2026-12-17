@@ -8,8 +8,8 @@ class AppRoutes {
   static const String buyData = '/buy';
   static const String servicePurchase = '/service';
   static const String buyAirtime = '/airtime';
-  static const String cableTv = '/cable';
   static const String electricity = '/electricity';
+  static const String cableTv = '/cable';
   static const String bulkSms = '/bulksms';
   static const String eduPins = '/edupins';
   static const String examPins = '/exampins';
@@ -33,4 +33,5 @@ class AppRoutes {
   static const String autoBuyList = '/autobuy/list';
   static const String autoBuySetup = '/autobuy/new';
   static const String autoBuyDetail = '/autobuy/detail';
+  static const String savedPhones = '/saved-phones';
 }

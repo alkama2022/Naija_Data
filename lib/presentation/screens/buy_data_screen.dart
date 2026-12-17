@@ -1,18 +1,40 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
-import 'package:data_naija_app/core/utils/phone_validator.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
+import 'package:data_naija_app/core/utils/phone_validator.dart';
 import 'package:data_naija_app/data/models/network.dart';
+import 'package:data_naija_app/data/models/saved_phone.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_input.dart';
 import 'package:data_naija_app/presentation/widgets/app_state_listener.dart';
 import 'package:data_naija_app/presentation/widgets/app_store.dart';
-import 'package:data_naija_app/presentation/widgets/network_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Buy Data screen — Step 1: select network and enter phone number.
+final List<NetworkModel> _defaultNetworks = const [
+  NetworkModel(
+      name: 'MTN',
+      abbreviation: 'MTN',
+      bgColor: Color(0xFF0A7A4C),
+      fgColor: Colors.white),
+  NetworkModel(
+      name: 'Airtel',
+      abbreviation: 'Ai',
+      bgColor: Color(0xFFE40000),
+      fgColor: Colors.white),
+  NetworkModel(
+      name: 'Glo',
+      abbreviation: 'glo',
+      bgColor: Color(0xFF17A34A),
+      fgColor: Colors.white),
+  NetworkModel(
+      name: '9mobile',
+      abbreviation: '9m',
+      bgColor: Color(0xFF1F2937),
+      fgColor: Color(0xFFB7F34A)),
+];
+
 class BuyDataScreen extends StatefulWidget {
   const BuyDataScreen({super.key, this.apiService});
 
@@ -27,6 +49,7 @@ class _BuyDataScreenState extends State<BuyDataScreen>
   final _phoneController = TextEditingController();
   late final ApiService _api = widget.apiService ?? ApiService();
   List<NetworkModel> _networks = const [];
+  List<SavedPhone> _savedPhones = const [];
   bool _loadingNetworks = true;
   String? _networkError;
 
@@ -34,7 +57,7 @@ class _BuyDataScreenState extends State<BuyDataScreen>
   void initState() {
     super.initState();
     _loadNetworks();
-    // Start from the number the customer signed in with, when it is valid.
+    _loadSavedPhones();
     if (isValidNigerianPhone(appStore.phone)) {
       _phoneController.text = appStore.phone;
     }
@@ -46,9 +69,10 @@ class _BuyDataScreenState extends State<BuyDataScreen>
     super.dispose();
   }
 
-  bool get _canProceed {
-    return _networks.isNotEmpty && isValidNigerianPhone(_phoneController.text);
-  }
+  bool get _canProceed =>
+      _networks.isNotEmpty &&
+      appStore.selectedNetwork.isNotEmpty &&
+      isValidNigerianPhone(_phoneController.text);
 
   Future<void> _loadNetworks() async {
     setState(() {
@@ -58,22 +82,18 @@ class _BuyDataScreenState extends State<BuyDataScreen>
     try {
       final rows = await _api.getNetworks();
       final networks = rows
-          .map((row) => NetworkModel.fromBackend(
-                Map<String, dynamic>.from(row as Map),
-              ))
+          .map((row) =>
+              NetworkModel.fromBackend(Map<String, dynamic>.from(row as Map)))
           .where((network) => network.name.isNotEmpty)
           .toList();
       if (!mounted) return;
       setState(() {
-        _networks = networks;
-        if (networks.isNotEmpty &&
-            !networks
+        _networks = networks.isNotEmpty ? networks : _defaultNetworks;
+        if (_networks.isNotEmpty &&
+            !_networks
                 .any((network) => network.name == appStore.selectedNetwork)) {
-          appStore.setSelectedNetwork(networks.first.name);
+          appStore.setSelectedNetwork(_networks.first.name);
         }
-        _networkError = networks.isEmpty
-            ? 'No mobile networks are currently available.'
-            : null;
         _loadingNetworks = false;
       });
     } on AppFailure catch (failure) {
@@ -91,140 +111,114 @@ class _BuyDataScreenState extends State<BuyDataScreen>
     }
   }
 
+  Future<void> _loadSavedPhones() async {
+    try {
+      final phones = await _api.getSavedPhones();
+      if (!mounted) return;
+      setState(() {
+        _savedPhones = phones
+            .map(
+                (phone) => SavedPhone.fromMap(Map<String, dynamic>.from(phone)))
+            .toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _savedPhones = const []);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final networks = _networks.isNotEmpty ? _networks : _defaultNetworks;
+    final selected =
+        networks.where((network) => network.name == appStore.selectedNetwork);
+    final selectedNetwork =
+        selected.isNotEmpty ? selected.first : networks.first;
+
     return Scaffold(
       backgroundColor: kBackground,
+      appBar: AppBar(
+        title: const Text('Buy Data'),
+        backgroundColor: kBackground,
+      ),
       body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                BackButton(
-                  onPressed: () {
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.of(context).pop();
-                    } else {
-                      Navigator.of(context)
-                          .pushReplacementNamed(AppRoutes.home);
-                    }
-                  },
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(kPagePadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Select Network',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              if (_loadingNetworks)
+                const Center(child: CircularProgressIndicator())
+              else if (_networkError != null)
+                Text(_networkError!, style: const TextStyle(color: kTextMuted))
+              else
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: networks.map((network) {
+                    final isSelected = network.name == selectedNetwork.name;
+                    return ChoiceChip(
+                      label: Text(network.name),
+                      selected: isSelected,
+                      avatar: CircleAvatar(
+                        backgroundColor: network.bgColor,
+                        child: Text(network.abbreviation,
+                            style: TextStyle(
+                                color: network.fgColor, fontSize: 10)),
+                      ),
+                      onSelected: (_) =>
+                          appStore.setSelectedNetwork(network.name),
+                    );
+                  }).toList(),
                 ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Buy Data',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: kTextPrimary,
-                  ),
+              const SizedBox(height: 20),
+              const Text('Recipient phone',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              AppInput(
+                label: 'Phone Number',
+                hint: 'Enter phone number',
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(11),
+                ],
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_phoneController.text.isNotEmpty &&
+                  !isValidNigerianPhone(_phoneController.text))
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Enter a valid 11-digit Nigerian mobile number',
+                      style: TextStyle(color: Colors.red, fontSize: 12)),
+                ),
+              if (_savedPhones.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text('Saved numbers',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _savedPhones.map((phone) {
+                    final isSelected = _phoneController.text == phone.phone;
+                    return FilterChip(
+                      label: Text('${phone.label}  ${phone.formattedPhone}'),
+                      selected: isSelected,
+                      showCheckmark: true,
+                      onSelected: (_) {
+                        setState(() => _phoneController.text = phone.phone);
+                      },
+                    );
+                  }).toList(),
                 ),
               ],
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: kPagePadding),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 26),
-                    // Stepper
-                    Row(
-                      children: [
-                        _stepDot(1, true),
-                        _stepLine(),
-                        _stepDot(2, false),
-                        _stepLine(),
-                        _stepDot(3, false),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Select Network',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: kTextPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      height: 110,
-                      child: _loadingNetworks
-                          ? const Center(child: CircularProgressIndicator())
-                          : _networkError != null
-                              ? Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _networkError!,
-                                        textAlign: TextAlign.center,
-                                        style:
-                                            const TextStyle(color: kTextMuted),
-                                      ),
-                                      TextButton(
-                                        onPressed: _loadNetworks,
-                                        child: const Text('Retry'),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : ListView.builder(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: _networks.length,
-                                  itemBuilder: (context, i) {
-                                    final net = _networks[i];
-                                    final isSelected =
-                                        net.name == appStore.selectedNetwork;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 10),
-                                      child: NetworkChip(
-                                        network: net.name,
-                                        color: net.bgColor,
-                                        textColor: net.fgColor,
-                                        abbreviation: net.abbreviation,
-                                        isSelected: isSelected,
-                                        onTap: () {
-                                          appStore.setSelectedNetwork(net.name);
-                                        },
-                                      ),
-                                    );
-                                  },
-                                ),
-                    ),
-                    const SizedBox(height: 18),
-                    AppInput(
-                      controller: _phoneController,
-                      label: 'Phone Number',
-                      hint: 'Enter phone number',
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(11),
-                      ],
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'e.g. 08012345678',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: kTextMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(kPagePadding),
-              child: AppButton(
+              const SizedBox(height: 24),
+              AppButton(
                 onPressed: _canProceed
                     ? () {
                         appStore.setPhone(_phoneController.text);
@@ -233,41 +227,9 @@ class _BuyDataScreenState extends State<BuyDataScreen>
                     : null,
                 child: const Text('Next'),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _stepDot(int number, bool active) {
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        color:
-            active ? Theme.of(context).primaryColor : const Color(0xFFE3EAE6),
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: Text(
-          number.toString(),
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: active ? Colors.white : kTextMuted,
+            ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _stepLine() {
-    return Expanded(
-      child: Container(
-        height: 2,
-        color: const Color(0xFFE3EAE6),
-        margin: const EdgeInsets.symmetric(vertical: 12),
       ),
     );
   }

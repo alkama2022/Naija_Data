@@ -17,7 +17,6 @@ class SecurityScreen extends StatefulWidget {
 
 class _SecurityScreenState extends State<SecurityScreen>
     with AppStateListener<SecurityScreen> {
-  bool _checkingBiometrics = true;
   bool _biometricsAvailable = false;
   String? _errorMessage;
 
@@ -27,19 +26,22 @@ class _SecurityScreenState extends State<SecurityScreen>
     _checkBiometrics();
   }
 
+  /// Checks whether the device has a biometric sensor. Runs in the background
+  /// so it never blocks the UI.
   Future<void> _checkBiometrics() async {
-    final available = await BiometricAuth.instance.isDeviceSupported;
-    if (!mounted) return;
-    setState(() {
-      _biometricsAvailable = available;
-      _checkingBiometrics = false;
-    });
+    try {
+      final available = await BiometricAuth.instance.isDeviceSupported;
+      if (!mounted) return;
+      setState(() {
+        _biometricsAvailable = available;
+      });
+    } catch (_) {
+      if (!mounted) return;
+    }
   }
 
   Future<void> _toggleFingerprint(bool value) async {
-    setState(() => _errorMessage = null);
-
-    if (value && !_biometricsAvailable) {
+    if (!_biometricsAvailable && value) {
       setState(() {
         _errorMessage =
             'No fingerprint or face sensor found on this device.';
@@ -47,9 +49,17 @@ class _SecurityScreenState extends State<SecurityScreen>
       });
       return;
     }
-
-    await appStore.setFingerprintEnabled(value);
+    appStore.setFingerprintEnabled(value);
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final fpEnabled = appStore.fingerprintEnabled;
+    final canToggleFp = _biometricsAvailable || fpEnabled;
+    final fpSubtitle = fpEnabled
+        ? 'Sign in with ${BiometricAuth.instance.biometricName} '
+            'instead of typing your password.'
+        : 'Enable fingerprint sign-in.';
 
     return Scaffold(
       backgroundColor: kBackground,
@@ -93,9 +103,8 @@ class _SecurityScreenState extends State<SecurityScreen>
                     ...[
                       {
                         'ab': 'FP',
-                        'name': 'Fingerprint sign-in',
+                        'name': 'Fingerprint',
                         'sub': fpSubtitle,
-                        'available': _biometricsAvailable,
                       },
                       {
                         'ab': 'N',
@@ -103,9 +112,8 @@ class _SecurityScreenState extends State<SecurityScreen>
                         'sub': 'Show or hide your balance on Home',
                       },
                     ].map((r) {
-                      final isFp = r['ab'] == 'FP';
-                      final isActive = !isFp && !appStore.balanceHidden;
-                      final fpAvailable = isFp ? r['available'] as bool : true;
+                      final ab = r['ab'] as String;
+                      final isFp = ab == 'FP';
                       return ListTile(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -120,7 +128,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                           ),
                           child: Center(
                             child: Text(
-                              r['ab']!,
+                              ab,
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
@@ -130,7 +138,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                           ),
                         ),
                         title: Text(
-                          r['name']!,
+                          r['name'] as String,
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -138,7 +146,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                           ),
                         ),
                         subtitle: Text(
-                          r['sub']!,
+                          r['sub'] as String,
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
@@ -148,7 +156,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                         trailing: Switch(
                           value: isFp ? fpEnabled : !appStore.balanceHidden,
                           onChanged: isFp
-                              ? (!_checkingBiometrics && fpAvailable
+                              ? (canToggleFp
                                   ? (value) => _toggleFingerprint(value)
                                   : null)
                               : (value) =>
@@ -160,17 +168,6 @@ class _SecurityScreenState extends State<SecurityScreen>
                   ],
                 ),
               ),
-              if (_checkingBiometrics)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(
-                    child: SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                ),
               const SizedBox(height: 12),
             ],
           ),

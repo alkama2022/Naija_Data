@@ -27,6 +27,7 @@ import 'package:flutter/foundation.dart';
 class AutoBuyRepository extends ChangeNotifier {
   AutoBuyRepository({
     required this.wallet,
+
     /// Looks a bundle up in the catalogue to re-check its price and
     /// availability before buying. Production execution is owned by the
     /// server, so this defaults to "unavailable" when no catalogue is wired;
