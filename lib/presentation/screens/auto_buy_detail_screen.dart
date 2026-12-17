@@ -1,11 +1,12 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
 import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/currency_formatter.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+// MockData import removed — network colours resolved locally.
 import 'package:data_naija_app/data/models/auto_buy_execution.dart';
 import 'package:data_naija_app/data/models/auto_buy_schedule.dart';
 import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
+import 'package:data_naija_app/presentation/widgets/auto_buy_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_button.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_logo.dart';
@@ -166,10 +167,7 @@ class _AutoBuyDetailScreenState extends State<AutoBuyDetailScreen> {
     }
 
     final executions = _executions;
-    final network = MockData.networks.firstWhere(
-      (n) => n.name == schedule.network,
-      orElse: () => MockData.networks.first,
-    );
+    final networkColor = AutoBuyCard.networkBgColor(schedule.network);
 
     return Scaffold(
       backgroundColor: kBackground,
@@ -222,16 +220,16 @@ class _AutoBuyDetailScreenState extends State<AutoBuyDetailScreen> {
                               width: 44,
                               height: 44,
                               decoration: BoxDecoration(
-                                color: network.bgColor,
+                                color: networkColor,
                                 shape: BoxShape.circle,
                               ),
                               child: Center(
                                 child: Text(
-                                  network.abbreviation,
+                                  schedule.network.length >= 2 ? schedule.network.substring(0, 2).toUpperCase() : schedule.network.toUpperCase(),
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
-                                    color: network.fgColor,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),

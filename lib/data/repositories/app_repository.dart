@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:data_naija_app/core/utils/storage_service.dart';
-import 'package:data_naija_app/data/mock/mock_data.dart';
+// MockData import removed — production repository initialises with empty state.
 import 'package:data_naija_app/data/models/notification.dart';
 import 'package:data_naija_app/data/models/referral.dart';
 import 'package:data_naija_app/data/models/transaction.dart';
@@ -14,11 +14,10 @@ import 'package:flutter/foundation.dart';
 /// It is a [ChangeNotifier] so screens react to a purchase or a wallet
 /// funding without having to rebuild the whole application.
 class AppRepository extends ChangeNotifier {
-  final List<TransactionModel> _transactions = List.from(MockData.transactions);
-  final List<NotificationModel> _notifications =
-      List.from(MockData.notifications);
-  int _balance = MockData.defaultUser.balance;
-  int _referralBonus = MockData.defaultUser.referralBonus;
+  final List<TransactionModel> _transactions = [];
+  final List<NotificationModel> _notifications = [];
+  int _balance = 0;
+  int _referralBonus = 0;
 
   /// The last purchase/funding, used by the success screen so it shows the
   /// real reference instead of a freshly generated one.
@@ -38,7 +37,7 @@ class AppRepository extends ChangeNotifier {
   List<TransactionModel> get transactions => List.unmodifiable(_transactions);
   List<NotificationModel> get notifications =>
       List.unmodifiable(_notifications);
-  List<ReferralFriend> get friends => MockData.friends;
+  List<ReferralFriend> get friends => const [];
 
   /// Reconciles backend-confirmed data into in-memory UI state.
   void syncBackendWalletAndTransaction({
@@ -268,7 +267,7 @@ class AppRepository extends ChangeNotifier {
   /// Simulates moving referral bonus to wallet.
   bool moveReferralBonus() {
     final bonus = _referralBonus;
-    if (bonus < MockData.referralMin) return false;
+    if (bonus <= 0) return false;
 
     _record(
       title: 'Referral Bonus',
@@ -328,16 +327,12 @@ class AppRepository extends ChangeNotifier {
   ///
   /// Test-only helper.
   void reset() {
-    _balance = MockData.defaultUser.balance;
-    _referralBonus = MockData.defaultUser.referralBonus;
+    _balance = 0;
+    _referralBonus = 0;
     _lastTransaction = null;
     _lastTransactionId = 0;
-    _transactions
-      ..clear()
-      ..addAll(MockData.transactions);
-    _notifications
-      ..clear()
-      ..addAll(MockData.notifications);
+    _transactions.clear();
+    _notifications.clear();
     notifyListeners();
   }
 

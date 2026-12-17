@@ -1,5 +1,7 @@
 import 'package:data_naija_app/core/constants/app_constants.dart';
+import 'package:data_naija_app/core/errors/app_failure.dart';
 import 'package:data_naija_app/core/utils/biometric_auth.dart';
+import 'package:data_naija_app/data/services/api_service.dart';
 import 'package:data_naija_app/presentation/routes/app_routes.dart';
 import 'package:data_naija_app/presentation/widgets/app_card.dart';
 import 'package:data_naija_app/presentation/widgets/app_error_banner.dart';
@@ -9,7 +11,9 @@ import 'package:flutter/material.dart';
 
 /// Security screen — fingerprint / Face ID sign-in and balance visibility.
 class SecurityScreen extends StatefulWidget {
-  const SecurityScreen({super.key});
+  const SecurityScreen({super.key, this.apiService});
+
+  final ApiService? apiService;
 
   @override
   State<SecurityScreen> createState() => _SecurityScreenState();
@@ -20,36 +24,54 @@ class _SecurityScreenState extends State<SecurityScreen>
   bool _biometricsAvailable = false;
   String? _errorMessage;
 
+  ApiService get _api => widget.apiService ?? ApiService();
+
   @override
   void initState() {
     super.initState();
     _checkBiometrics();
   }
 
-  /// Checks whether the device has a biometric sensor. Runs in the background
-  /// so it never blocks the UI.
   Future<void> _checkBiometrics() async {
     try {
       final available = await BiometricAuth.instance.isDeviceSupported;
       if (!mounted) return;
-      setState(() {
-        _biometricsAvailable = available;
-      });
-    } catch (_) {
-      if (!mounted) return;
-    }
+      setState(() => _biometricsAvailable = available);
+    } catch (_) {}
+  }
+
+  /// Updates a security preference locally AND persists it to the server so
+  /// it survives app reinstalls and device changes.
+  Future<void> _persistPreference({
+    bool? fingerprintEnabled,
+    bool? balanceHidden,
+  }) async {
+    try {
+      await _api.updateProfile(
+        fingerprintEnabled: fingerprintEnabled,
+        balanceHidden: balanceHidden,
+      );
+    } on AppFailure {
+      // Non-fatal: local state is already updated. The server will sync on
+      // the next bootstrap call.
+    } catch (_) {}
   }
 
   Future<void> _toggleFingerprint(bool value) async {
     if (!_biometricsAvailable && value) {
       setState(() {
-        _errorMessage =
-            'No fingerprint or face sensor found on this device.';
-        appStore.setFingerprintEnabled(false);
+        _errorMessage = 'No fingerprint or face sensor found on this device.';
       });
+      appStore.setFingerprintEnabled(false);
       return;
     }
     appStore.setFingerprintEnabled(value);
+    await _persistPreference(fingerprintEnabled: value);
+  }
+
+  Future<void> _toggleBalanceVisible(bool visible) async {
+    appStore.setBalanceHidden(!visible);
+    await _persistPreference(balanceHidden: !visible);
   }
 
   @override
@@ -57,8 +79,7 @@ class _SecurityScreenState extends State<SecurityScreen>
     final fpEnabled = appStore.fingerprintEnabled;
     final canToggleFp = _biometricsAvailable || fpEnabled;
     final fpSubtitle = fpEnabled
-        ? 'Sign in with ${BiometricAuth.instance.biometricName} '
-            'instead of typing your password.'
+        ? 'Sign in with ${BiometricAuth.instance.biometricName} instead of typing your password.'
         : 'Enable fingerprint sign-in.';
 
     return Scaffold(
@@ -97,74 +118,49 @@ class _SecurityScreenState extends State<SecurityScreen>
                 const SizedBox(height: 12),
               ],
               AppCard(
-                padding: const EdgeInsets.all(0),
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    ...[
-                      {
-                        'ab': 'FP',
-                        'name': 'Fingerprint',
-                        'sub': fpSubtitle,
-                      },
-                      {
-                        'ab': 'N',
-                        'name': 'Show wallet balance',
-                        'sub': 'Show or hide your balance on Home',
-                      },
-                    ].map((r) {
-                      final ab = r['ab'] as String;
-                      final isFp = ab == 'FP';
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        leading: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE6F4EC),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              ab,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: kAccent,
-                              ),
-                            ),
-                          ),
-                        ),
-                        title: Text(
-                          r['name'] as String,
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      leading: _avatar('FP'),
+                      title: const Text('Fingerprint',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: kTextPrimary)),
+                      subtitle: Text(fpSubtitle,
                           style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: kTextPrimary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          r['sub'] as String,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: kTextMuted,
-                          ),
-                        ),
-                        trailing: Switch(
-                          value: isFp ? fpEnabled : !appStore.balanceHidden,
-                          onChanged: isFp
-                              ? (canToggleFp
-                                  ? (value) => _toggleFingerprint(value)
-                                  : null)
-                              : (value) =>
-                                  appStore.setBalanceHidden(!value),
-                          activeThumbColor: kAccent,
-                        ),
-                      );
-                    }),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: kTextMuted)),
+                      trailing: Switch(
+                        value: fpEnabled,
+                        onChanged: canToggleFp ? _toggleFingerprint : null,
+                        activeThumbColor: kAccent,
+                      ),
+                    ),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      leading: _avatar('N'),
+                      title: const Text('Show wallet balance',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: kTextPrimary)),
+                      subtitle: const Text('Show or hide your balance on Home',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: kTextMuted)),
+                      trailing: Switch(
+                        value: !appStore.balanceHidden,
+                        onChanged: _toggleBalanceVisible,
+                        activeThumbColor: kAccent,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -175,4 +171,20 @@ class _SecurityScreenState extends State<SecurityScreen>
       ),
     );
   }
+
+  Widget _avatar(String label) => Container(
+        width: 42,
+        height: 42,
+        decoration: const BoxDecoration(
+          color: Color(0xFFE6F4EC),
+          shape: BoxShape.circle,
+        ),
+        child: Center(
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: kAccent)),
+        ),
+      );
 }
